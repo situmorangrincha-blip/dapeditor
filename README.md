@@ -15,6 +15,6 @@ Web statis (HTML + JS, tanpa build) untuk menyusun DAP harian, memantau DAP vs S
 ## Pakai
 1. Menu Upload: isi tanggal data, pilih `Excel_Template_for_DAP.xlsx` (sheet dipakai: TGT N ACT PER TOKO, PLAN BE).
 2. Upload ulang tiap hari. SO per toko = selisih Actual antar upload.
-3. Data disimpan di browser (localStorage). Backup lewat tombol Unduh backup.
+3. Template Excel bisa diunduh dari menu Upload (lengkap atau per sheet). Data disimpan di browser (localStorage), backup lewat tombol Unduh backup.
 
 Catatan: belum terhubung Supabase (tahap berikutnya kalau perlu sinkron antar perangkat).
