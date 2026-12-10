@@ -1,0 +1,7 @@
+{
+  "name": "dap-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DAP Planner - web statis, tanpa build",
+  "scripts": { "dev": "npx serve ." }
+}
