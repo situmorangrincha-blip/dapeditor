@@ -4,7 +4,7 @@ var DOW=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 var DAYS=['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 var TEAMN=['Arjuna','Bima','Yudistira'];
 var PAGE=96;
-var PRESETS={Ringkas:['nama','ch','tgt'],Standar:['nama','ch','hari','tgt','act','ca'],Lengkap:['nama','idc','ch','pk','tgt','tbl','act','gap','so']};
+var PRESETS={Ringkas:['nama','ch','tgt'],Standar:['nama','ch','hari','tgt','act','ca'],'Top L3M':['nama','ch','l3o','l3q','tgt','act'],Lengkap:['nama','idc','ch','pk','tgt','tbl','l3o','act','gap','so']};
 function $(s,e){return(e||document).querySelector(s)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function rp(n){return 'Rp'+Math.round(n||0).toLocaleString('id-ID')}
@@ -25,12 +25,12 @@ function weekEnd(per,w){var p=per.split('-'),f=new Date(+p[0],+p[1]-1,1).getDay(
 function status(a,b){var d=a-b,p=b?Math.abs(d)/b:(a?1:0);return p<=.05?{k:'ok',t:'Sesuai BE'}:(d<0?{k:'lo',t:'Kurang '+jt(-d)}:{k:'hi',t:'Lebih '+jt(d)})}
 
 /* ---------- state ---------- */
-function fresh(){return{plan:null,stores:[],snaps:{},teams:{Arjuna:[],Bima:[],Yudistira:[]},off:{},cols:PRESETS.Standar.slice(),cfg:{},period:null,asof:null,file:null}}
-function load(){try{var j=localStorage.getItem(KEY);if(j){var o=JSON.parse(j);var f=fresh();for(var k in f)if(o[k]===undefined)o[k]=f[k];return o}}catch(e){}return fresh()}
+function fresh(){return{l3:{},man:{},rules:null,surplus:false,tmode:'week',wBasis:'tgt',formula:'share*wk',rankBy:'l3o',topN:'auto',pages:1,scaleBE:false,plan:null,stores:[],snaps:{},teams:{Arjuna:[],Bima:[],Yudistira:[]},off:{},cols:PRESETS.Standar.slice(),cfg:{},period:null,asof:null,file:null}}
+function load(){try{var j=localStorage.getItem(KEY);if(j){var o=JSON.parse(j);var f=fresh();for(var k in f)if(o[k]===undefined)o[k]=f[k];if(o.off){for(var kk in o.off)o.man[kk]=0;delete o.off}return o}}catch(e){}return fresh()}
 var save_t;function save(){clearTimeout(save_t);save_t=setTimeout(function(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Penyimpanan browser penuh, unduh backup dulu')}},200)}
 var S=load();
 var today=ymd(new Date());
-var ui={view:'home',sName:'',team:'Semua',pkf:'Semua',stf:'Semua',onlyOn:false,fold:{},date:today,q:'',chf:'Semua',sort:'tgt',vq:'',monDate:null,monS:-1,monf:'Semua',tsales:0,drag:null,insAt:null,msg:null,upDate:ymd(new Date(Date.now()-864e5))};
+var ui={catM:'o',catT:'sub',view:'home',sName:'',team:'Semua',pkf:'Semua',stf:'Semua',onlyOn:false,fold:{},date:today,q:'',chf:'Semua',sort:'rank',vq:'',monDate:null,monS:-1,monf:'Semua',tsales:0,drag:null,insAt:null,msg:null,upDate:ymd(new Date(Date.now()-864e5))};
 function toast(m){ui.msg=m;var t=$('#toast');if(t){t.textContent=m;t.style.opacity=1;setTimeout(function(){t.style.opacity=0},3200)}}
 
 /* ---------- parsing ---------- */
@@ -68,19 +68,34 @@ function parseWorkbook(wb,dateStr){
     var ms=Object.keys(miss);if(ms.length)out.warn.push('Salesman di TGT N ACT tanpa baris PLAN BE: '+ms.join(', ')+' (BE dianggap 0)')}
   var nt=stores.filter(function(x){return !x.tgt}).length;if(nt)out.warn.push(nt+' toko targetnya 0 (ikut dihitung sebagai bobot 0)');
   var nh=stores.filter(function(x){return !x.hari}).length;if(nh)out.warn.push(nh+' toko hari kunjungannya tidak terbaca, tidak muncul di DAP harian');
-  out.stores=stores;out.plan=plan;return out;
+  var L={},okS=[];
+  [['OMSET PER SKU','o'],['QTY PER SKU','q']].forEach(function(z){var ws=wb.Sheets[z[0]];if(!ws){out.warn.push(wb.SheetNames.indexOf(z[0])>-1?'Sheet '+z[0]+' ada tapi tidak bisa dibaca browser (biasanya file Excel membengkak: 1 juta baris kosong ber-format). Di Excel hapus baris kosong di bawah data lalu simpan, ukuran file turun drastis. Qty L3M sementara kosong':'Sheet '+z[0]+' tidak ada ('+(z[1]==='o'?'omset':'qty')+' L3M/kategori kosong)');return}try{if(aggSku(ws,z[1],L))okS.push(z[0]);else out.warn.push('Header "szName" di '+z[0]+' tidak ketemu')}catch(e){out.warn.push(z[0]+': '+e.message)}});
+  Object.keys(L).forEach(function(id){var e=L[id];[e.o,e.q].forEach(function(a){for(var i=0;i<3;i++)a[i]=Math.round(a[i]*10)/10});[e.c,e.p].forEach(function(m){Object.keys(m).forEach(function(k){m[k]=[Math.round(m[k][0]),Math.round(m[k][1]*10)/10]})})});
+  out.l3=L;out.l3n=Object.keys(L).length;out.stores=stores;out.plan=plan;return out;
+}
+function trimRef(ws){var mr=0,mc=0;for(var k in ws){if(k[0]==='!')continue;var m=k.match(/^([A-Z]+)(\d+)$/);if(!m)continue;var r=+m[2];if(r>mr)mr=r;var c=XLSX.utils.decode_col(m[1]);if(c>mc)mc=c}ws['!ref']=mr?'A1:'+XLSX.utils.encode_cell({r:mr-1,c:mc}):'A1'}
+function aggSku(ws,kind,L){
+  trimRef(ws);var rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});
+  var hr=findRow(rows,function(r){return r.indexOf('szName')>-1},30);if(hr<0)return false;
+  var H=rows[hr],bl=[];H.forEach(function(h,c){if(h==='szName')bl.push({c:c,rt:H[c+6]==='RATA2 PER BULAN'?c+6:-1})});
+  for(var i=hr+1;i<rows.length;i++){var r=rows[i];if(!r)continue;
+    for(var bi=0;bi<Math.min(3,bl.length);bi++){var b=bl[bi],id=r[b.c+1];if(!id||/^contoh/i.test(String(r[b.c]||'')))continue;id=String(id).trim();
+      var v=num(r[b.c+5]),rt=b.rt>-1?num(r[b.rt]):0;if(!v&&!rt)continue;
+      var e=L[id]||(L[id]={o:[0,0,0],q:[0,0,0],c:{},p:{}});var x=bi===1?(b.rt>-1?rt:v/3):v;e[kind][bi]+=x;
+      if(bi===1){var sb=String(r[b.c+3]||'-'),pr=String(r[b.c+4]||'-'),ci=kind==='o'?0:1;(e.c[sb]=e.c[sb]||[0,0])[ci]+=x;(e.p[pr]=e.p[pr]||[0,0])[ci]+=x}}}
+  return true;
 }
 function applyUpload(o,dateStr,fname){
   var per=dateStr.slice(0,7);
-  if(S.period&&S.period!==per){S.snaps={};S.off={};S.cfg={};}
-  S.period=per;S.stores=o.stores;if(o.plan)S.plan=o.plan;S.file=fname;
+  if(S.period&&S.period!==per){S.snaps={};S.man={};S.cfg={};}
+  S.period=per;S.stores=o.stores;if(o.plan)S.plan=o.plan;S.file=fname;if(o.l3n){S.l3=o.l3;cacheCats=null}
   var snap={};o.stores.forEach(function(x){if(x.act)snap[x.s+'|'+x.id]=x.act});S.snaps[dateStr]=snap;
   var ds=Object.keys(S.snaps).sort();S.asof=ds[ds.length-1];
   allSales().forEach(function(n){TEAMN.forEach(function(t){});var has=TEAMN.some(function(t){return S.teams[t].indexOf(n)>-1});if(!has){var t=(S.plan&&S.plan.type[n])||'Arjuna';S.teams[t].push(n)}});
   invalidate();save();
 }
 /* ---------- model ---------- */
-var cacheSt=null;
+var cacheSt=null,cacheCats=null;
 function invalidate(){cacheSt=null}
 function allSales(){var seen={},a=[];if(S.plan)Object.keys(S.plan.rows).forEach(function(n){if(!seen[n]){seen[n]=1;a.push(n)}});S.stores.forEach(function(x){if(!seen[x.s]){seen[x.s]=1;a.push(x.s)}});return a}
 function salesList(){var a=[];TEAMN.forEach(function(t){S.teams[t].forEach(function(n){if(allSales().indexOf(n)>-1)a.push(n)})});allSales().forEach(function(n){if(a.indexOf(n)<0)a.push(n)});return a}
@@ -92,36 +107,49 @@ function cumAt(s,date){var ds=snapDates().filter(function(d){return d<=date});if
 function curWeek(){var d=(S.asof&&S.asof.slice(0,7)===S.period)?S.asof:(today.slice(0,7)===S.period?today:S.period+'-01');return weekNo(d)}
 function beWeek(s,w){var r=S.plan&&S.plan.rows[s];if(!r)return 0;if(r.wk[w]!=null&&r.wk[w]>0)return r.wk[w];var t=0;for(var d=1;d<=dim(S.period);d++){if(weekNo(S.period+'-'+pad(d))===w)t+=r.daily[d]||0}return t}
 function beDay(s,date){var r=S.plan&&S.plan.rows[s];if(!r||date.slice(0,7)!==S.plan.period)return 0;return r.daily[+date.slice(8,10)]||0}
+function presetRules(kind,n){var r=[];if(kind==='next'){for(var f=1;f<n;f++)r.push({from:f,w:f+1,pct:100})}else if(kind==='spread'){for(var f2=1;f2<n;f2++){var c=n-f2;for(var w=f2+1;w<=n;w++)r.push({from:f2,w:w,pct:Math.round(1000/c)/10})}}return r}
+function rulesFor(s){var c=S.cfg[s];if(c&&c.rules)return c.rules;if(!S.rules)S.rules=presetRules('next',nWeeks(S.period));return S.rules}
 function weekPlan(s){
-  var per=S.period,n=nWeeks(per),c=cfgOf(s),cw=curWeek(),base=[],act=[],eff=[],note=[],auto=[];
-  var prevSum=0;
+  var per=S.period,n=nWeeks(per),c=cfgOf(s),cw=curWeek(),base=[],act=[],auto=[],eff=[],note=[],inc=[],incTx=[],prevSum=0,rules=rulesFor(s);
   for(var w=1;w<=n;w++){base[w]=beWeek(s,w);
-    var c1=cumAt(s,weekEnd(per,w)),c0=w>1?cumAt(s,weekEnd(per,w-1)):0;
-    var a=null;if(c1!=null){a=c1-(c0!=null?c0:prevSum)}
-    auto[w]=a;if(c.act[w]!=null&&c.act[w]!=='')a=c.act[w]*1e6;
-    if(w>=cw&&c.act[w]==null)a=w===cw&&c1!=null?a:null;
-    act[w]=a;prevSum+=(a||0)}
-  var into=c.into||cw;if(into<1||into>n)into=cw;
-  var pool=0;for(var w2=1;w2<cw;w2++)pool+=Math.max(0,base[w2]-(act[w2]||0));
-  for(var w3=1;w3<=n;w3++){eff[w3]=base[w3];note[w3]='Sesuai BE'}
-  if(c.mode==='carry'){var p2=0;for(var k=1;k<into;k++)p2+=Math.max(0,base[k]-(act[k]||0));if(into>1){eff[into]=base[into]+p2;note[into]='BE + GAP W1'+(into>2?'–W'+(into-1):'')+' ('+jt(p2)+')'}}
-  else if(c.mode==='spread'){var rem=n-cw+1;for(var k2=cw;k2<=n;k2++){eff[k2]=base[k2]+pool/rem;note[k2]='BE + '+jt(pool/rem)+' dari GAP'}}
-  else if(c.mode==='manual'){for(var k3=1;k3<=n;k3++){if(c.man[k3]){eff[k3]=c.man[k3]*1e6;note[k3]='Manual'}}}
-  for(var q=1;q<=n;q++){if(q<cw&&c.mode!=='manual'){eff[q]=base[q];note[q]='Sudah lewat'}}
-  return{n:n,base:base,act:act,auto:auto,eff:eff,note:note,pool:pool,cw:cw,into:into,mode:c.mode,totalEff:sum(eff.slice(1),function(x){return x}),totalBE:sum(base.slice(1),function(x){return x})}
+    var c1=cumAt(s,weekEnd(per,w)),c0=w>1?cumAt(s,weekEnd(per,w-1)):0,a=null;
+    if(c1!=null)a=c1-(c0!=null?c0:prevSum);auto[w]=a;
+    if(c.act[w]!=null&&c.act[w]!=='')a=c.act[w]*1e6;
+    if(w>=cw&&!(c.act[w]!=null&&c.act[w]!==''))a=(w===cw&&c1!=null)?a:null;
+    act[w]=a;prevSum+=(a||0);inc[w]=0;incTx[w]=[]}
+  for(var k=1;k<=n;k++){
+    eff[k]=base[k]+inc[k];note[k]=inc[k]?'BE + limpahan '+jt(inc[k])+' ('+incTx[k].join(', ')+')':'Sesuai BE';
+    if(c.man[k]){eff[k]=c.man[k]*1e6;note[k]='Manual'}
+    if(k<cw){var g=eff[k]-(act[k]||0);if(g<0&&!S.surplus)g=0;
+      if(g!==0)rules.forEach(function(r){if(+r.from===k&&r.w>k&&r.w<=n){var add=g*(+r.pct||0)/100;inc[r.w]+=add;incTx[r.w].push('W'+k+' '+jt(add))}})}}
+  return{n:n,base:base,act:act,auto:auto,eff:eff,note:note,cw:cw,totalEff:sum(eff.slice(1),function(x){return x}),totalBE:sum(base.slice(1),function(x){return x})}
 }
 function countVisits(x,from,per){var n=0,m=dim(per);for(var d=1;d<=m;d++){var ds=per+'-'+pad(d);if(ds<from)continue;if(dowOf(ds)===x.hari&&eligible(x,weekNo(ds)))n++}return n}
+var ROWS=30;
+function topNum(){var v=S.topN;if(v==='auto')return S.pages*ROWS;if(v==='all'||!v)return Infinity;return +v}
+var FALLOW=['tgt','act','gap','l3','q3','left','visits','wk','share','be','n','w','min','max','round','abs','floor','ceil','sqrt'],fcache={};
+function compileF(src){if(fcache[src])return fcache[src];var f=null,err='';try{if(!/^[\w\s+\-*\/%().,<>=!?:&|]+$/.test(src))throw new Error('ada karakter yang tidak diizinkan');(src.match(/[A-Za-z_]\w*/g)||[]).forEach(function(i){if(FALLOW.indexOf(i)<0)throw new Error('variabel "'+i+'" tidak dikenal');});f=new Function('v','min','max','round','abs','floor','ceil','sqrt','with(v){return ('+src+')}')}catch(e){err=e.message}return fcache[src]={f:f,err:err}}
+function l3of(x){var e=S.l3&&S.l3[x.id];return e?{o:e.o[1],q:e.q[1],o0:e.o[0],o2:e.o[2],q2:e.q[2]}:{o:0,q:0,o0:0,o2:0,q2:0}}
+function wt(x){var b=S.wBasis||'tgt';if(b==='equal')return 1;if(b==='l3o')return l3of(x).o;if(b==='act')return x.act;return x.tgt}
 function dapList(s,date){
   var per=date.slice(0,7);if(per!==S.period)return[];
-  var w=weekNo(date),dn=dowOf(date),wp=weekPlan(s),tm=S.tmode||'week';
-  var vis=storesOf(s).filter(function(x){return eligible(x,w)}),sT=sum(vis,function(x){return x.tgt});
-  var eff=wp.eff[w]||0;
-  return storesOf(s).filter(function(x){return x.hari===dn&&eligible(x,w)}).map(function(x){
-    var t;
+  var w=weekNo(date),dn=dowOf(date),wp=weekPlan(s),tm=S.tmode||'week',be=beDay(s,date);
+  var vis=storesOf(s).filter(function(x){return eligible(x,w)}),sW=sum(vis,wt);if(!sW){sW=vis.length;var eq=true}
+  var eff=wp.eff[w]||0,today=storesOf(s).filter(function(x){return x.hari===dn&&eligible(x,w)}),fn=null;
+  if(tm==='custom'){fn=compileF(S.formula||'')}
+  var list=today.map(function(x){
+    var t=0,l=l3of(x);
     if(tm==='gap')t=Math.max(0,x.tgt-x.act)/Math.max(1,countVisits(x,date,per));
     else if(tm==='sheet')t=x.tgt/Math.max(1,countVisits(x,per+'-01',per));
-    else t=sT?x.tgt/sT*eff:0;
-    return{x:x,t:t,on:!S.off[date+'|'+x.s+'|'+x.id]}})
+    else if(tm==='custom'){if(fn&&fn.f){try{var v=fn.f({tgt:x.tgt,act:x.act,gap:Math.max(0,x.tgt-x.act),l3:l.o,q3:l.q,left:Math.max(1,countVisits(x,date,per)),visits:Math.max(1,countVisits(x,per+'-01',per)),wk:eff,share:(eq?1:wt(x))/sW,be:be,n:today.length,w:w},Math.min,Math.max,Math.round,Math.abs,Math.floor,Math.ceil,Math.sqrt);t=isFinite(v)?v:0}catch(e){t=0}}}
+    else t=(eq?1:wt(x))/sW*eff;
+    return{x:x,t:t,rv:0}});
+  var rb=S.rankBy||'l3o';
+  list.forEach(function(o){var x=o.x;o.rv=rb==='l3o'?l3of(x).o:rb==='l3q'?l3of(x).q:rb==='tgt'?o.t:rb==='act'?x.act:rb==='gap'?x.tgt-x.act:x.tgt});
+  var order=list.slice().sort(function(a,b){return b.rv-a.rv}),N=topNum();order.forEach(function(o,i){o.rank=i});
+  list.forEach(function(o){var k=date+'|'+o.x.s+'|'+o.x.id;o.auto=o.rank<N;o.on=S.man[k]!==undefined?!!S.man[k]:o.auto});
+  if(S.scaleBE&&be>0){var tOn=sum(list.filter(function(o){return o.on}),function(o){return o.t});if(tOn>0){var f=be/tOn;list.forEach(function(o){if(o.on)o.t*=f})}}
+  return list;
 }
 function soOf(x,date){var ds=snapDates(),i=ds.indexOf(date);if(i<1)return null;var a=S.snaps[date][x.s+'|'+x.id]||0,b=S.snaps[ds[i-1]][x.s+'|'+x.id]||0;return a-b}
 function dayTot(date){var dap=0,be=0,n=0;salesList().forEach(function(s){var l=dapList(s,date).filter(function(o){return o.on});dap+=sum(l,function(o){return o.t});n+=l.length;be+=beDay(s,date)});return{dap:dap,be:be,n:n}}
@@ -133,14 +161,21 @@ var VARS=[
 {id:'ch',l:'Channel',g:'Toko',w:12,f:function(o){return o.x.ch}},
 {id:'hari',l:'Hari kunjungan',g:'Toko',w:9,f:function(o){return o.x.hari}},
 {id:'pk',l:'Pekan',g:'Toko',w:8,f:function(o){return o.x.pk==='M'?'Mingguan':o.x.pk}},
+{id:'rank',l:'Peringkat hari ini',g:'Toko',w:6,r:1,f:function(o){return '#'+(o.rank+1)}},
 {id:'tgt',l:'Target DAP',g:'Target',w:11,r:1,f:function(o){return rp(o.t)}},
 {id:'tbl',l:'Target bulan',g:'Target',w:11,r:1,f:function(o){return rp(o.x.tgt)}},
 {id:'gap',l:'GAP bulan',g:'Target',w:11,r:1,f:function(o){return rp(Math.max(0,o.x.tgt-o.x.act))}},
 {id:'act',l:'Actual MTD',g:'Omset',w:11,r:1,f:function(o){return rp(o.x.act)}},
+{id:'l3o',l:'Omset L3M /bln',g:'Omset',w:11,r:1,f:function(o){return rp(l3of(o.x).o)}},
+{id:'l3q',l:'Qty L3M /bln (ctn)',g:'Omset',w:9,r:1,f:function(o){return String(Math.round(l3of(o.x).q*10)/10)}},
+{id:'lmo',l:'Omset bulan lalu',g:'Omset',w:11,r:1,f:function(o){return rp(l3of(o.x).o2)}},
+{id:'lmq',l:'Qty bulan lalu (ctn)',g:'Omset',w:9,r:1,f:function(o){return String(Math.round(l3of(o.x).q2*10)/10)}},
 {id:'so',l:'SO upload terakhir',g:'Omset',w:11,r:1,f:function(o){var v=soOf(o.x,S.asof);return v==null?'-':rp(v)}},
 {id:'ca',l:'Status omset',g:'Status',w:9,f:function(o){return o.x.act>0?(o.x.tgt&&o.x.act>=o.x.tgt?'Capai':'Ada omset'):'Belum'}}];
 var VBY={};VARS.forEach(function(v){VBY[v.id]=v});
-
+function varOf(id){if(VBY[id])return VBY[id];var p=id.split('|');if(p[0]==='c'){var m=p[1],t=p[2],nm=p.slice(3).join('|'),idx=m==='o'?0:1;return{id:id,l:(m==='o'?'Omset L3M ':'Qty L3M ')+nm,g:'Kategori',w:11,r:1,f:function(o){var e=S.l3&&S.l3[o.x.id],c=e&&(t==='sub'?e.c:e.p)[nm],v=c?c[idx]:0;return m==='o'?rp(v):String(Math.round(v*10)/10)}}}return{id:id,l:id,g:'',w:8,f:function(){return''}}}
+function catList(t,m){if(!cacheCats){cacheCats={sub:{},prin:{}};Object.keys(S.l3||{}).forEach(function(id){var e=S.l3[id];[['sub',e.c],['prin',e.p]].forEach(function(z){Object.keys(z[1]).forEach(function(k){var a=cacheCats[z[0]][k]||(cacheCats[z[0]][k]=[0,0]);a[0]+=z[1][k][0];a[1]+=z[1][k][1]})})})}
+  var mi=m==='o'?0:1,o=cacheCats[t];return Object.keys(o).sort(function(a,b){return o[b][mi]-o[a][mi]})}
 /* ---------- layout ---------- */
 var VIEWS=[['home','Beranda'],['susun','Susun DAP'],['monitor','DAP vs SO'],['target','Target & BE'],['tim','Tim'],['upload','Upload']];
 function renderTop(){$('#top').innerHTML='<div class="card brand"><div class="logo">D</div><b>DAP Planner</b></div><nav class="card nav" aria-label="Menu">'+VIEWS.map(function(v){return'<button class="pill'+(ui.view===v[0]?' on':'')+'" data-v="'+v[0]+'">'+v[1]+'</button>'}).join('')+'</nav><div class="card who"><div class="av">RM</div><div><b>Rincha</b><div class="sub" style="color:#0b3d35">SP Kebayoran'+(S.asof?' · data '+S.asof.slice(8)+'/'+S.asof.slice(5,7):'')+'</div></div></div>'}
@@ -168,21 +203,34 @@ function home(){
 /* ---- susun ---- */
 function teamOfS(n){for(var i=0;i<TEAMN.length;i++)if(S.teams[TEAMN[i]].indexOf(n)>-1)return TEAMN[i];return ''}
 function visSales(){var sl=salesList();if(ui.team!=='Semua')sl=sl.filter(function(n){return teamOfS(n)===ui.team});if(ui.sName&&sl.indexOf(ui.sName)>-1)return[ui.sName];return sl}
+function sel(id,opts,v){return'<select class="sel" id="'+id+'">'+opts.map(function(o){return'<option value="'+o[0]+'"'+(String(o[0])===String(v)?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'}
+function poolHtml(){
+  var q=ui.vq.toLowerCase();
+  var h=['Toko','Target','Omset','Status'].map(function(g){var vs=VARS.filter(function(v){return v.g===g&&(!q||v.l.toLowerCase().indexOf(q)>-1)});if(!vs.length)return'';return'<div style="margin-bottom:10px"><div class="sub" style="font-weight:800;text-transform:uppercase;letter-spacing:.05em">'+g+'</div><div class="g-t">'+vs.map(function(v){var u=S.cols.indexOf(v.id)>-1;return'<span class="chip'+(u?' used':'')+'" draggable="true" data-pool="'+v.id+'" title="Tarik ke kertas atau klik">'+(u?'✓ ':'+ ')+v.l+'</span>'}).join('')+'</div></div>'}).join('');
+  var cats=catList(ui.catT,ui.catM).filter(function(n){return !q||n.toLowerCase().indexOf(q)>-1}).slice(0,q?40:14);
+  h+='<div style="margin-bottom:10px"><div class="sub" style="font-weight:800;text-transform:uppercase;letter-spacing:.05em">Per kategori (L3M /bln)</div><div class="row" style="margin:6px 0">'+sel('catM',[['o','Omset'],['q','Qty (ctn)']],ui.catM)+sel('catT',[['sub','SubBrand'],['prin','Principal']],ui.catT)+'</div>'+
+   (cats.length?'<div class="g-t">'+cats.map(function(n){var id='c|'+ui.catM+'|'+ui.catT+'|'+n,u=S.cols.indexOf(id)>-1;return'<span class="chip'+(u?' used':'')+'" draggable="true" data-pool="'+esc(id)+'" title="Tarik ke kertas atau klik">'+(u?'✓ ':'+ ')+esc(n)+'</span>'}).join('')+'</div>':'<div class="sub">Belum ada data kategori. Upload Excel dengan sheet OMSET PER SKU / QTY PER SKU.</div>')+'</div>';
+  return h;
+}
 function susun(){
-  var pool=['Toko','Target','Omset','Status'].map(function(g){return'<div style="margin-bottom:10px"><div class="sub" style="font-weight:800;text-transform:uppercase;letter-spacing:.05em">'+g+'</div><div class="g-t">'+VARS.filter(function(v){return v.g===g&&(!ui.vq||v.l.toLowerCase().indexOf(ui.vq.toLowerCase())>-1)}).map(function(v){var u=S.cols.indexOf(v.id)>-1;return'<span class="chip'+(u?' used':'')+'" draggable="true" data-pool="'+v.id+'" title="Tarik ke kertas atau klik">'+(u?'✓ ':'+ ')+v.l+'</span>'}).join('')+'</div></div>'}).join('');
-  var used=sum(S.cols,function(c){return VBY[c].w}),fit=Math.round(used/PAGE*100),fk=fit<=100?(fit>85?'lo':'ok'):'no';
+  var used=sum(S.cols,function(c){return varOf(c).w}),fit=Math.round(used/PAGE*100),fk=fit<=100?(fit>85?'lo':'ok'):'no';
   var sl=salesList().filter(function(n){return ui.team==='Semua'||teamOfS(n)===ui.team});
   var tabs='<button class="pill sm'+(!ui.sName?' on':'')+'" data-sn="">Semua</button>'+sl.map(function(x){return'<button class="pill sm'+(x===ui.sName?' on':'')+'" data-sn="'+esc(x)+'">'+esc(short(x))+'</button>'}).join('');
   var teams=['Semua'].concat(TEAMN).map(function(t){return'<button class="pill sm'+(t===ui.team?' on':'')+'" data-team="'+t+'">'+(t==='Semua'?'Semua tim':t)+'</button>'}).join('');
   var days=['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'].map(function(dn){var dt=weekDates(ui.date)[DAYS.indexOf(dn)];return'<button class="pill sm'+(dowOf(ui.date)===dn?' on':'')+'" data-dt="'+dt+'">'+dn.slice(0,3)+' '+dt.slice(8)+'</button>'}).join('');
-  function sel(id,opts,v){return'<select class="sel" id="'+id+'">'+opts.map(function(o){return'<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'}
-  return'<div class="stag"><div class="row noprint" style="margin-bottom:14px"><div><h1>Susun DAP</h1><div class="sub">Semua salesman berderet. Tarik variabel ke kertas, atur filter, lalu pilih toko yang masuk DAP.</div></div></div>'+
+  var fx=compileF(S.formula||''),tm=S.tmode||'week';
+  var rumus=sel('tmode',[['week','Target mingguan (limpahan GAP di menu Target & BE)'],['gap','GAP ÷ sisa kunjungan'],['sheet','Target bulan ÷ jumlah kunjungan'],['custom','Rumus sendiri']],tm);
+  if(tm==='week')rumus+='<span class="sub">Bobot toko:</span>'+sel('wbasis',[['tgt','Target bulan'],['l3o','Omset L3M'],['act','Actual MTD'],['equal','Sama rata']],S.wBasis);
+  var custom=tm==='custom'?'<div class="row" style="margin-top:10px"><b>Rumus</b><input class="inp" id="fml" value="'+esc(S.formula||'')+'" style="flex:1;min-width:260px" aria-label="Rumus target toko"><span class="sub">hasil = target 1 kunjungan (Rp)</span></div><div class="row" style="margin-top:8px">'+['share*wk','gap/left','tgt/visits','max(gap/left, tgt/visits)','0.5*share*wk+0.5*gap/left','l3*0.3'].map(function(x){return'<button class="pill sm" data-fx="'+esc(x)+'">'+esc(x)+'</button>'}).join('')+'</div><div class="sub" style="margin-top:8px">Variabel: <b>tgt</b> target bulan · <b>act</b> actual MTD · <b>gap</b> GAP bulan · <b>l3</b> omset L3M/bln · <b>q3</b> qty L3M/bln · <b>left</b> sisa kunjungan bulan ini · <b>visits</b> total kunjungan bulan · <b>wk</b> target minggu salesman · <b>share</b> bobot toko (0–1) · <b>be</b> BE harian · <b>n</b> jumlah toko hari ini · <b>w</b> minggu ke. Fungsi: min, max, round, abs, floor, ceil, sqrt.</div>'+(fx.err?'<div class="wn">Rumus belum valid: '+esc(fx.err)+'</div>':''):'';
+  return'<div class="stag"><div class="row noprint" style="margin-bottom:14px"><div><h1>Susun DAP</h1><div class="sub">Semua salesman berderet. Tarik variabel ke kertas, atur top toko JKS hari itu, lalu pilih toko yang masuk DAP.</div></div></div>'+
   '<div class="card noprint" style="margin-bottom:16px"><div class="row"><b>Tim</b>'+teams+'</div><div class="row" style="margin-top:10px"><b>Salesman</b>'+tabs+'</div><div class="row" style="margin-top:10px">'+dateBar()+'<b>Hari</b>'+days+'<span class="sub">Minggu ke-'+weekNo(ui.date)+'</span></div>'+
-  '<div class="row" style="margin-top:10px"><b>Rumus target toko</b>'+sel('tmode',[['week','Target mingguan (menu Target & BE)'],['gap','GAP ÷ sisa kunjungan'],['sheet','Target bulan ÷ jumlah kunjungan']],S.tmode||'week')+'<span class="sp"></span></div>'+warnPeriod(ui.date)+'</div><div id="cmp" style="margin-bottom:16px"></div>'+
-  '<div class="cols" style="margin-bottom:16px"><div class="card c-ye"><h2>Variabel</h2><input class="inp" id="vq" placeholder="Cari variabel" value="'+esc(ui.vq)+'" style="width:100%;margin:10px 0" aria-label="Cari variabel"><div id="pool">'+pool+'</div></div>'+
-  '<div class="card"><div class="row"><h2>Kertas DAP</h2><span class="sp"></span>'+Object.keys(PRESETS).map(function(p){return'<button class="pill sm" data-p="'+p+'">'+p+'</button>'}).join('')+'</div><div class="fit" style="margin:10px 0"><span class="sub" style="white-space:nowrap">Muat 1 halaman A4</span><div class="bar sp"><i class="'+fk+'" style="width:'+Math.min(100,fit)+'%"></i></div><span class="tag '+fk+'">'+fit+'%'+(fit>100?' · terlalu lebar':'')+'</span></div><div class="paper" id="paper">'+(S.cols.length?S.cols.map(function(c,i){return'<span class="chip" draggable="true" data-col="'+i+'">'+(i+1)+'. '+VBY[c].l+'<button class="x" data-rm="'+i+'" aria-label="Hapus '+VBY[c].l+'">×</button></span>'}).join(''):'<span class="sub" style="align-self:center">Tarik variabel ke sini</span>')+'</div><div class="sub" style="margin-top:8px">Tarik chip untuk ubah urutan. Tarik keluar ke panel Variabel atau klik × untuk menghapus.</div></div></div>'+
+  '<div class="row" style="margin-top:10px"><b>Rumus target toko</b>'+rumus+'</div>'+custom+warnPeriod(ui.date)+'</div><div id="cmp" style="margin-bottom:16px"></div>'+
+  '<div class="cols" style="margin-bottom:16px"><div class="card c-ye"><h2>Variabel</h2><input class="inp" id="vq" placeholder="Cari variabel atau kategori" value="'+esc(ui.vq)+'" style="width:100%;margin:10px 0" aria-label="Cari variabel"><div id="pool">'+poolHtml()+'</div></div>'+
+  '<div class="card"><div class="row"><h2>Kertas DAP</h2><span class="sp"></span>'+Object.keys(PRESETS).map(function(p){return'<button class="pill sm" data-p="'+p+'">'+p+'</button>'}).join('')+'</div><div class="fit" style="margin:10px 0"><span class="sub" style="white-space:nowrap">Lebar kolom vs A4</span><div class="bar sp"><i class="'+fk+'" style="width:'+Math.min(100,fit)+'%"></i></div><span class="tag '+fk+'">'+fit+'%'+(fit>100?' · terlalu lebar':'')+'</span></div><div class="paper" id="paper">'+(S.cols.length?S.cols.map(function(c,i){return'<span class="chip" draggable="true" data-col="'+i+'">'+(i+1)+'. '+esc(varOf(c).l)+'<button class="x" data-rm="'+i+'" aria-label="Hapus kolom">×</button></span>'}).join(''):'<span class="sub" style="align-self:center">Tarik variabel ke sini</span>')+'</div><div class="sub" style="margin-top:8px">Tarik chip untuk ubah urutan. Tarik keluar ke panel Variabel atau klik × untuk menghapus.</div></div></div>'+
+  '<div class="card noprint" style="margin-bottom:16px"><div class="row"><h2>Top toko JKS hari itu</h2><span class="sub">Toko di luar top tidak masuk DAP otomatis (bisa dimasukkan manual)</span></div><div class="row" style="margin-top:10px"><span class="sub">Halaman</span>'+sel('pages',[[1,'1 halaman'],[2,'2 halaman']],S.pages)+'<span class="sub">Top</span>'+sel('topn',[['auto','Otomatis ('+(S.pages*ROWS)+' toko)'],['all','Semua toko'],[10,'10'],[15,'15'],[20,'20'],[25,'25'],[30,'30'],[40,'40'],[50,'50'],[60,'60']],S.topN)+'<span class="sub">berdasarkan</span>'+sel('rankby',[['l3o','Omset L3M'],['l3q','Qty L3M'],['tgt','Target DAP'],['act','Actual MTD'],['gap','GAP bulan'],['tbl','Target bulan']],S.rankBy)+
+  '<label class="row" style="gap:6px;font-weight:700"><button class="sw'+(S.scaleBE?' on':'')+'" id="scale" aria-label="Skala ke BE harian"></button>Skala target ke BE harian</label></div></div>'+
   '<div class="card noprint" style="margin-bottom:16px"><div class="row"><h2>Filter toko</h2><span class="sp"></span><input class="inp" id="q" placeholder="Cari toko" value="'+esc(ui.q)+'" aria-label="Cari toko"><select class="sel" id="chf"><option>Semua</option></select>'+
-  sel('pkf',[['Semua','Semua pekan'],['M','Mingguan'],['1&3','Pekan 1&3'],['2&4','Pekan 2&4']],ui.pkf)+sel('stf',[['Semua','Semua status omset'],['Belum','Belum omset'],['Ada','Ada omset'],['Capai','Capai target bulan']],ui.stf)+sel('sort',[['tgt','Urut: target DAP'],['nama','Urut: nama'],['act','Urut: actual'],['gap','Urut: GAP']],ui.sort)+
+  sel('pkf',[['Semua','Semua pekan'],['M','Mingguan'],['1&3','Pekan 1&3'],['2&4','Pekan 2&4']],ui.pkf)+sel('stf',[['Semua','Semua status omset'],['Belum','Belum omset'],['Ada','Ada omset'],['Capai','Capai target bulan']],ui.stf)+sel('sort',[['rank','Urut: peringkat top'],['tgt','Urut: target DAP'],['nama','Urut: nama'],['act','Urut: actual'],['gap','Urut: GAP']],ui.sort)+
   '<label class="row" style="gap:6px;font-weight:700"><button class="sw'+(ui.onlyOn?' on':'')+'" id="onlyon" aria-label="Sembunyikan toko yang tidak masuk DAP"></button>Hanya yang masuk</label><button class="btn" id="prn">Cetak / PDF</button></div></div>'+
   '<div id="tbl"></div></div>';
 }
@@ -201,15 +249,15 @@ function passF(o){var q=ui.q.toLowerCase(),x=o.x;
 function renderTable(){
   var d=ui.date,vs=visSales(),chs={};S.stores.forEach(function(x){chs[x.ch]=1});
   var cf=$('#chf');if(cf&&cf.options.length<2){cf.innerHTML='<option>Semua</option>'+Object.keys(chs).sort().map(function(c){return'<option>'+esc(c)+'</option>'}).join('');cf.value=ui.chf}
-  var head='<tr><th class="noprint">Masuk</th>'+S.cols.map(function(c){return'<th'+(VBY[c].r?' class="r"':'')+'>'+VBY[c].l+'</th>'}).join('')+'</tr>';
+  var head='<tr><th class="noprint">Masuk</th>'+S.cols.map(function(c){return'<th'+(varOf(c).r?' class="r"':'')+'>'+varOf(c).l+'</th>'}).join('')+'</tr>';
   var out='',gT=0,gN=0;
   vs.forEach(function(s){
     var all=dapList(s,d),list=all.filter(passF);
-    list.sort(function(a,b){return ui.sort==='nama'?a.x.nama.localeCompare(b.x.nama):ui.sort==='act'?b.x.act-a.x.act:ui.sort==='gap'?(b.x.tgt-b.x.act)-(a.x.tgt-a.x.act):b.t-a.t});
+    list.sort(function(a,b){return ui.sort==='rank'?a.rank-b.rank:ui.sort==='nama'?a.x.nama.localeCompare(b.x.nama):ui.sort==='act'?b.x.act-a.x.act:ui.sort==='gap'?(b.x.tgt-b.x.act)-(a.x.tgt-a.x.act):b.t-a.t});
     var on=all.filter(function(o){return o.on}),tot=sum(on,function(o){return o.t}),be=beDay(s,d),z=status(tot,be),closed=ui.fold[s];gT+=tot;gN+=on.length;
-    var body=list.map(function(o){return'<tr class="'+(o.on?'':'off noprint')+'"><td class="noprint"><button class="sw'+(o.on?' on':'')+'" data-t="'+esc(o.x.s+'|'+o.x.id)+'" aria-label="Masukkan '+esc(o.x.nama)+' ke DAP"></button></td>'+S.cols.map(function(c){return'<td'+(VBY[c].r?' class="r num"':'')+'>'+esc(VBY[c].f(o))+'</td>'}).join('')+'</tr>'}).join('');
+    var body=list.map(function(o){return'<tr class="'+(o.on?'':'off noprint')+'"><td class="noprint"><button class="sw'+(o.on?' on':'')+'" data-t="'+esc(o.x.s+'|'+o.x.id)+'" aria-label="Masukkan '+esc(o.x.nama)+' ke DAP"></button></td>'+S.cols.map(function(c){return'<td'+(varOf(c).r?' class="r num"':'')+'>'+esc(varOf(c).f(o))+'</td>'}).join('')+'</tr>'}).join('');
     var ca=on.filter(function(o){return o.x.act>0}).length;
-    out+='<div class="card sblock" style="margin-bottom:16px"><div class="row"><h2>'+esc(s)+'</h2><span class="tag">'+(teamOfS(s)||'-')+'</span><span class="sub">'+on.length+' dari '+all.length+' toko · ada omset '+ca+'/'+on.length+' · DAP '+jt(tot)+' / BE '+jt(be)+'</span><span class="tag '+z.k+'">'+(be||tot?z.t:'Libur')+'</span><span class="sp"></span><span class="noprint row" style="gap:6px"><button class="pill sm" data-all="'+esc(s)+'|1">Masukkan semua</button><button class="pill sm" data-all="'+esc(s)+'|0">Kosongkan</button><button class="pill sm" data-fold="'+esc(s)+'">'+(closed?'Buka':'Ciutkan')+'</button></span></div>'+
+    out+='<div class="card sblock" style="margin-bottom:16px"><div class="row"><h2>'+esc(s)+'</h2><span class="tag">'+(teamOfS(s)||'-')+'</span><span class="sub">'+on.length+' dari '+all.length+' toko · ada omset '+ca+'/'+on.length+' · DAP '+jt(tot)+' / BE '+jt(be)+'</span><span class="tag '+z.k+'">'+(be||tot?z.t:'Libur')+'</span><span class="tag '+(on.length>S.pages*ROWS?'no':'')+'">'+on.length+'/'+(S.pages*ROWS)+' baris</span><span class="sp"></span><span class="noprint row" style="gap:6px"><button class="pill sm" data-all="'+esc(s)+'|1">Masukkan semua</button><button class="pill sm" data-all="'+esc(s)+'|0">Kosongkan</button><button class="pill sm" data-fold="'+esc(s)+'">'+(closed?'Buka':'Ciutkan')+'</button></span></div>'+
     (closed?'':(list.length?'<div class="tw" style="margin-top:10px"><table><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>':'<div class="sub" style="margin-top:8px">Tidak ada toko terjadwal / lolos filter pada hari ini.</div>'))+'</div>'});
   $('#tbl').innerHTML=out||'<div class="sub">Tidak ada salesman.</div>';
   $('#cmp').innerHTML=cmpBlock();
@@ -240,20 +288,25 @@ function renderMonList(){
 }
 /* ---- target ---- */
 function target(){
-  var sl=salesList();if(ui.tsales>=sl.length)ui.tsales=0;var s=sl[ui.tsales],p=weekPlan(s),c=cfgOf(s);
+  var sl=salesList();if(ui.tsales>=sl.length)ui.tsales=0;var s=sl[ui.tsales],p=weekPlan(s),c=cfgOf(s),n=p.n;
   var tabs=sl.map(function(x,i){return'<button class="pill sm'+(i===ui.tsales?' on':'')+'" data-ts="'+i+'">'+esc(short(x))+'</button>'}).join('');
-  var modes=[['normal','Normal (sesuai BE)'],['carry','Gabung GAP ke minggu'],['spread','Bagi rata sisa minggu'],['manual','Manual per minggu']].map(function(m){return'<button class="pill sm'+(p.mode===m[0]?' on':'')+'" data-tm="'+m[0]+'">'+m[1]+'</button>'}).join('');
-  var wk='';for(var i=1;i<=p.n;i++){var past=i<p.cw,cur=i===p.cw;
+  var wopt=function(v,from,to){var o='';for(var k=from;k<=to;k++)o+='<option value="'+k+'"'+(k===+v?' selected':'')+'>W'+k+'</option>';return o};
+  var rs=rulesFor(s),own=!!c.rules;
+  var rows=rs.map(function(r,i){return'<div class="row" style="margin-top:8px"><span class="sub">GAP</span><select class="sel" data-rf="'+i+'">'+wopt(r.from,1,n-1)+'</select><span class="sub">dilimpahkan ke</span><select class="sel" data-rt="'+i+'">'+wopt(r.w,2,n)+'</select><span class="sub">sebesar</span><input class="inp" type="number" min="0" max="100" step="any" data-rpc="'+i+'" value="'+r.pct+'" style="width:84px" aria-label="Persen limpahan"><span class="sub">%</span><button class="pill sm" data-rdel="'+i+'">Hapus</button></div>'}).join('');
+  var rule='<div class="card" style="margin-bottom:16px"><div class="row"><h2>Aturan limpahan GAP</h2><span class="sub">GAP minggu yang sudah lewat (BE − Actual) dilimpahkan sesuai aturan. Minggu tanpa aturan tetap normal.</span></div><div class="row" style="margin-top:10px"><span class="sub">Cepat:</span><button class="pill sm" data-rpre="none">Tanpa limpahan</button><button class="pill sm" data-rpre="next">Ke minggu berikutnya</button><button class="pill sm" data-rpre="spread">Bagi rata ke sisa minggu</button><span class="sp"></span><label class="row" style="gap:6px;font-weight:700"><button class="sw'+(S.surplus?' on':'')+'" data-surp="1" aria-label="Kelebihan mengurangi target"></button>Kelebihan ikut mengurangi</label><label class="row" style="gap:6px;font-weight:700"><button class="sw'+(own?' on':'')+'" data-rsp="1" aria-label="Aturan khusus salesman ini"></button>Khusus '+esc(short(s))+'</label></div>'+(rows||'<div class="sub" style="margin-top:8px">Belum ada aturan: semua minggu mengikuti BE.</div>')+'<div class="row" style="margin-top:10px"><button class="btn w" data-radd="1">+ Tambah aturan</button><span class="sub">Contoh: GAP W1 → W2 100% (W3 dan W4 normal). Atau GAP W2 → W3 50% dan W4 50%. '+(own?'Berlaku hanya untuk salesman ini.':'Berlaku untuk semua salesman.')+'</span></div></div>';
+  var wk='';for(var i=1;i<=n;i++){var past=i<p.cw,cur=i===p.cw;
     wk+='<div class="card '+(cur?'c-ye':past?'c-pk':'')+'"><div class="row"><b>W'+i+'</b><span class="sp"></span><span class="tag">'+(past?'Lewat':cur?'Berjalan':'Depan')+'</span></div><div class="sub">BE minggu</div><div class="num"><b>'+jt(p.base[i])+'</b></div>'+
     '<div class="sub" style="margin-top:6px">Actual (jt)</div><input class="inp" type="number" min="0" step="any" data-act="'+i+'" value="'+(c.act[i]!=null&&c.act[i]!==''?c.act[i]:(p.auto[i]!=null?Math.round(p.auto[i]/1e5)/10:''))+'" placeholder="isi" style="width:100%" aria-label="Actual W'+i+' dalam juta">'+
-    (past?'<div class="sub" style="margin-top:6px">GAP '+jt(Math.max(0,p.base[i]-(p.act[i]||0)))+'</div>':'')+
-    '<div class="sub" style="margin-top:6px">Target dipakai</div>'+(p.mode==='manual'?'<input class="inp" type="number" min="0" step="any" data-man="'+i+'" placeholder="jt" value="'+(c.man[i]||'')+'" style="width:100%" aria-label="Target manual W'+i+'">':'<div class="big" style="font-size:20px">'+jt(p.eff[i])+'</div>')+'<div class="sub" style="margin-top:4px">'+esc(p.note[i])+'</div></div>'}
+    (past?'<div class="sub" style="margin-top:6px">GAP '+jt(Math.max(0,p.eff[i]-(p.act[i]||0)))+'</div>':'')+
+    '<div class="sub" style="margin-top:6px">Target dipakai</div><div class="big" style="font-size:20px">'+jt(p.eff[i])+'</div><div class="sub" style="margin:4px 0">'+esc(p.note[i])+'</div><input class="inp" type="number" min="0" step="any" data-man="'+i+'" placeholder="paksa target (jt)" value="'+(c.man[i]||'')+'" style="width:100%" aria-label="Target manual W'+i+'"></div>'}
   var ds=status(p.totalEff,p.totalBE),bti=S.plan&&S.plan.rows[s]?S.plan.rows[s].bti:0;
   var wd=weekDates(ui.date),mx=1;var bars=wd.map(function(d){var a=sum(dapList(s,d).filter(function(o){return o.on}),function(o){return o.t}),b=beDay(s,d);mx=Math.max(mx,a,b);return{d:d,a:a,b:b}});
   var bh=bars.map(function(x){return'<div style="flex:1;text-align:center"><div style="height:110px;display:flex;align-items:flex-end;gap:4px;justify-content:center"><div style="width:16px;height:'+Math.round(x.b/mx*100)+'%;background:var(--ye);border:2px solid var(--ink);border-radius:6px 6px 0 0;transition:height .6s" title="BE"></div><div style="width:16px;height:'+Math.round(x.a/mx*100)+'%;background:var(--or);border:2px solid var(--ink);border-radius:6px 6px 0 0;transition:height .6s" title="DAP"></div></div><div class="sub" style="font-weight:800">'+dowOf(x.d).slice(0,3)+' '+x.d.slice(8)+'</div><div class="sub">'+jt(x.a)+'</div></div>'}).join('');
-  var intoSel=p.mode==='carry'?'<span class="sub">Gabung ke</span><select class="sel" id="into">'+Array.apply(null,Array(p.n)).map(function(_,k){return'<option value="'+(k+1)+'"'+((k+1)===p.into?' selected':'')+'>W'+(k+1)+'</option>'}).join('')+'</select><span class="sub">(GAP minggu sebelumnya masuk ke minggu ini)</span>':'';
-  return'<div class="stag"><div style="margin-bottom:14px"><h1>Target & BE</h1><div class="sub">Atur cara membagi target sampai skala per minggu, lalu cek DAP terhadap PLAN BE. Periode '+S.period+'</div></div><div class="card" style="margin-bottom:16px"><div class="row"><b>Salesman</b>'+tabs+'</div><div class="row" style="margin-top:10px"><b>Cara hitung</b>'+modes+intoSel+'</div></div><div class="wk" style="grid-template-columns:repeat('+Math.min(p.n,5)+',minmax(0,1fr));margin-bottom:16px">'+wk+'</div>'+
-  '<div class="g g2"><div class="card c-dk"><h2>Total bulan</h2><div class="big" style="margin:8px 0">'+jt(p.totalEff)+'</div><div class="sub">BE '+jt(p.totalBE)+' · BTI '+jt(bti)+' · selisih '+(p.totalEff-p.totalBE>=0?'+':'')+jt(p.totalEff-p.totalBE)+'</div><div style="margin-top:10px"><span class="tag '+ds.k+'">'+ds.t+'</span></div><div class="sub" style="margin-top:10px">Target toko = bobot target bulan toko ÷ total bobot toko yang dikunjungi minggu itu × target minggu.</div></div><div class="card"><div class="row"><h2>DAP vs BE minggu ini</h2><span class="sp"></span><span class="tag" style="background:var(--ye)">BE</span><span class="tag no">DAP</span></div><div style="display:flex;gap:6px;margin-top:12px">'+bh+'</div></div></div></div>';
+  var sumRows=sl.map(function(nm){var q=weekPlan(nm),z=status(q.totalEff,q.totalBE);var cells='';for(var k=1;k<=q.n;k++)cells+='<td class="r num">'+jt(q.eff[k])+'</td>';return'<tr><td><b>'+esc(short(nm))+'</b></td>'+cells+'<td class="r num">'+jt(q.totalEff)+'</td><td class="r num">'+jt(q.totalBE)+'</td><td><span class="tag '+z.k+'">'+z.t+'</span></td></tr>'}).join('');
+  var sh='';for(var k2=1;k2<=n;k2++)sh+='<th class="r">W'+k2+'</th>';
+  return'<div class="stag"><div style="margin-bottom:14px"><h1>Target & BE</h1><div class="sub">Atur pelimpahan GAP antar minggu dan target tiap minggu, lalu cek DAP terhadap PLAN BE. Periode '+S.period+'</div></div><div class="card" style="margin-bottom:16px"><div class="row"><b>Salesman</b>'+tabs+'</div></div>'+rule+'<div class="wk" style="grid-template-columns:repeat('+Math.min(n,5)+',minmax(0,1fr));margin-bottom:16px">'+wk+'</div>'+
+  '<div class="g g2" style="margin-bottom:16px"><div class="card c-dk"><h2>Total bulan</h2><div class="big" style="margin:8px 0">'+jt(p.totalEff)+'</div><div class="sub">BE '+jt(p.totalBE)+' · BTI '+jt(bti)+' · selisih '+(p.totalEff-p.totalBE>=0?'+':'')+jt(p.totalEff-p.totalBE)+'</div><div style="margin-top:10px"><span class="tag '+ds.k+'">'+ds.t+'</span></div><div class="sub" style="margin-top:10px">Rumus target per toko diatur di menu Susun DAP (target mingguan, GAP ÷ sisa kunjungan, target bulan ÷ kunjungan, atau rumus sendiri).</div></div><div class="card"><div class="row"><h2>DAP vs BE minggu ini</h2><span class="sp"></span><span class="tag" style="background:var(--ye)">BE</span><span class="tag no">DAP</span></div><div style="display:flex;gap:6px;margin-top:12px">'+bh+'</div></div></div>'+
+  '<div class="card"><h2 style="margin-bottom:10px">Target per minggu semua salesman</h2><div class="tw"><table><thead><tr><th>Salesman</th>'+sh+'<th class="r">Total</th><th class="r">BE</th><th>Status</th></tr></thead><tbody>'+sumRows+'</tbody></table></div></div></div>';
 }
 function weekDates(d){var w=pd(d),s=addD(d,-w.getDay()),a=[];for(var i=1;i<=6;i++)a.push(addD(s,i));return a}
 /* ---- tim ---- */
@@ -281,8 +334,8 @@ function doFile(f){
 }
 
 /* ---------- template Excel ---------- */
-var TPL_INFO={'TGT N ACT PER TOKO':'Dipakai: daftar toko, target bulan, Actual MTD, hari kunjungan (kolom JKS)','PLAN BE':'Dipakai: BE per hari + BE WEEK1-5 per salesman','JKS':'Opsional (belum dibaca v1, tersedia untuk rujukan)','GREENSTORE':'Opsional (belum dibaca v1)','OMSET PER SKU':'Opsional (belum dibaca v1)','QTY PER SKU':'Opsional (belum dibaca v1)'};
-var TPL_ORDER=['TGT N ACT PER TOKO','PLAN BE','JKS','GREENSTORE','OMSET PER SKU','QTY PER SKU'];
+var TPL_INFO={'TGT N ACT PER TOKO':'Dipakai: daftar toko, target bulan, Actual MTD, hari kunjungan (kolom JKS)','PLAN BE':'Dipakai: BE per hari + BE WEEK1-5 per salesman','JKS':'Opsional (belum dibaca v1, tersedia untuk rujukan)','GREENSTORE':'Opsional (belum dibaca v1)','OMSET PER SKU':'Dipakai: omset L3M, bulan ini/lalu per toko, dan per kategori (SubBrand/Principal)','QTY PER SKU':'Dipakai: qty (ctn) L3M dan bulan lalu per toko dan per kategori'};
+var TPL_ORDER=['TGT N ACT PER TOKO','PLAN BE','OMSET PER SKU','QTY PER SKU','JKS','GREENSTORE'];
 function tplSheet(name){
   var per=(S.period||ymd(new Date()).slice(0,7)),p=per.split('-'),y=+p[0],m=+p[1],n=dim(per),f=new Date(y,m-1,1).getDay(),a=[];
   if(name==='TGT N ACT PER TOKO'){
@@ -299,10 +352,13 @@ function tplSheet(name){
     a.push(['JKS tarikan Route Feedback (opsional)']);a.push([]);a.push(['Kode Depo','Id Salesman','Nama Salesman','Hari Kunj','No Urut','Id Pelanggan','Nama Pelanggan','Alamat','Status','CC1','CC2','CC3','CC5','CC6','CC9','Latitude','Longitude','Tipe Sales','Depo','Kelurahan','Kecamatan','TOP','Tipe Pembayaran','Limit']);
   }else if(name==='GREENSTORE'){
     a.push(['GREENSTORE (opsional)']);a.push([]);a.push(['No','Area','Region','Depo','Nama Salesman','NIK','Salesman Department','Nama Toko','ID Customer','CC5','Actual PICOS','Total Target SKU MSS','Actual SKU MSS','vs MSS Target','Total Target SKU POM','Actual SKU POM']);
-  }else if(name==='OMSET PER SKU'){
-    a.push(['OMSET PER SKU (opsional, refresh dari OLAP)']);a.push([]);a.push([]);a.push([]);a.push(['','','OMSET PER SKU THIS MONTH','','','','','','','','','OMSET PER SKU L3M']);
   }else{
-    a.push(['QTY PER SKU (opsional, refresh dari OLAP)']);a.push([]);a.push([]);a.push([]);a.push(['','','QTY CTN PER SKU BULAN INI','','','','','','','','','QTY CTN PER SKU (L3M)']);
+    var om=name==='OMSET PER SKU',vh=om?'NetSalesPKD':'Total SalesUnit',E=function(){return new Array(25).fill('')};
+    var r1=E();r1[0]=name+' (pivot OLAP: refresh saja, 3 blok berdampingan)';a.push(r1);a.push(E());a.push(E());a.push(E());
+    var r5=E();r5[2]=om?'OMSET PER SKU BULAN INI':'QTY CTN BULAN INI';r5[11]=om?'OMSET PER SKU L3M':'QTY CTN L3M';r5[19]=om?'OMSET PER SKU BULAN LALU':'QTY CTN BULAN LALU';a.push(r5);
+    for(var z=0;z<7;z++)a.push(E());
+    var h=E();[3,11,19].forEach(function(c){h[c]='szName';h[c+1]='SzCustId';h[c+2]='szNickName';h[c+3]='SubBrand';h[c+4]='Principal';h[c+5]=vh});h[17]='RATA2 PER BULAN';a.push(h);
+    var ex=E();[3,11,19].forEach(function(c,i){ex[c]='CONTOH Nama Salesman';ex[c+1]='0005-00-000000001';ex[c+2]='KODE SKU';ex[c+3]='Nama SubBrand';ex[c+4]='GPPJ';ex[c+5]=om?[150000,450000,140000][i]:[3,9,3][i]});ex[17]=om?150000:3;a.push(ex);
   }
   return a;
 }
@@ -310,7 +366,7 @@ var MONTHN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','
 function downloadTemplate(which){
   if(typeof XLSX==='undefined'){toast('Library Excel belum termuat');return}
   var wb=XLSX.utils.book_new(),names=which==='all'?TPL_ORDER:[which];
-  if(which==='all'){var pet=[['PETUNJUK DAP PLANNER'],[],['1. Isi sheet TGT N ACT PER TOKO dan PLAN BE (wajib). Sheet lain opsional.'],['2. Hapus baris yang diawali CONTOH (jika tertinggal, tetap diabaikan).'],['3. Upload di menu Upload, isi tanggal data sesuai Actual di file.'],['4. Upload ulang tiap hari; SO per toko dihitung dari selisih Actual antar upload.'],[],['Sheet','Fungsi']];TPL_ORDER.forEach(function(n){pet.push([n,TPL_INFO[n]])});XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(pet),'PETUNJUK')}
+  if(which==='all'){var pet=[['PETUNJUK DAP PLANNER'],[],['1. Isi sheet TGT N ACT PER TOKO dan PLAN BE (wajib). Sheet lain opsional.'],['2. Hapus baris yang diawali CONTOH (jika tertinggal, tetap diabaikan).'],['   OMSET PER SKU dan QTY PER SKU dipakai untuk L3M, qty, dan kategori (disarankan).'],['3. Upload di menu Upload, isi tanggal data sesuai Actual di file.'],['4. Upload ulang tiap hari; SO per toko dihitung dari selisih Actual antar upload.'],[],['Sheet','Fungsi']];TPL_ORDER.forEach(function(n){pet.push([n,TPL_INFO[n]])});XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(pet),'PETUNJUK')}
   names.forEach(function(n){var ws=XLSX.utils.aoa_to_sheet(tplSheet(n));ws['!cols']=[{wch:24},{wch:34},{wch:20},{wch:26},{wch:18},{wch:16},{wch:14}];XLSX.utils.book_append_sheet(wb,ws,n)});
   XLSX.writeFile(wb,which==='all'?'Template_DAP_Planner.xlsx':'Template_'+which.replace(/\s+/g,'_')+'.xlsx');
 }
@@ -325,6 +381,10 @@ function bindMain(){
   var cf=$('#chf');if(cf)cf.addEventListener('change',function(){ui.chf=cf.value;renderTable()});
   [['pkf','pkf'],['stf','stf']].forEach(function(z){var e=$('#'+z[0]);if(e)e.addEventListener('change',function(){ui[z[1]]=e.value;renderTable()})});
   var tmd=$('#tmode');if(tmd)tmd.addEventListener('change',function(){S.tmode=tmd.value;save();renderMain()});
+  [['wbasis','wBasis'],['pages','pages'],['topn','topN'],['rankby','rankBy']].forEach(function(z){var e=$('#'+z[0]);if(e)e.addEventListener('change',function(){var v=e.value;S[z[1]]=(z[1]==='pages')?+v:(z[1]==='topN'&&v!=='auto'&&v!=='all'?+v:v);save();renderMain()})});
+  [['catM','catM'],['catT','catT']].forEach(function(z){var e=$('#'+z[0]);if(e)e.addEventListener('change',function(){ui[z[1]]=e.value;var p=$('#pool');if(p)p.innerHTML=poolHtml();bindMain()})});
+  var sc=$('#scale');if(sc)sc.addEventListener('click',function(){S.scaleBE=!S.scaleBE;save();renderMain()});
+  var fm=$('#fml');if(fm)fm.addEventListener('change',function(){S.formula=fm.value.trim();save();renderMain()});
   var oo=$('#onlyon');if(oo)oo.addEventListener('click',function(){ui.onlyOn=!ui.onlyOn;oo.classList.toggle('on',ui.onlyOn);renderTable()});
   var so=$('#sort');if(so){so.value=ui.sort;so.addEventListener('change',function(){ui.sort=so.value;renderTable()})}
   var pr=$('#prn');if(pr)pr.addEventListener('click',function(){window.print()});
@@ -337,16 +397,22 @@ function bindMain(){
   var rs=$('#rst');if(rs)rs.addEventListener('click',function(){if(rs.dataset.c){S=fresh();invalidate();save();ui.msg='Semua data dihapus';renderTop();renderMain()}else{rs.dataset.c=1;rs.textContent='Klik lagi untuk yakin'}});
 }
 document.addEventListener('click',function(e){
-  var t=e.target.closest('[data-tpl],[data-sn],[data-team],[data-dt],[data-all],[data-fold],[data-v],[data-s],[data-p],[data-t],[data-rm],[data-pool],[data-ms],[data-ts],[data-tm]');if(!t)return;
+  var t=e.target.closest('[data-fx],[data-rpre],[data-radd],[data-rdel],[data-rsp],[data-surp],[data-tpl],[data-sn],[data-team],[data-dt],[data-all],[data-fold],[data-v],[data-s],[data-p],[data-t],[data-rm],[data-pool],[data-ms],[data-ts],[data-tm]');if(!t)return;
   if(t.dataset.tpl)return downloadTemplate(t.dataset.tpl);
+  if(t.dataset.fx){S.formula=t.dataset.fx;save();return renderMain()}
+  var cs=salesList()[ui.tsales];
+  if(t.dataset.rpre){var rr=presetRules(t.dataset.rpre,nWeeks(S.period));if(cfgOf(cs).rules)cfgOf(cs).rules=rr;else S.rules=rr;save();return renderMain()}
+  if(t.dataset.radd!==undefined){rulesFor(cs).push({from:1,w:2,pct:100});save();return renderMain()}
+  if(t.dataset.rdel!==undefined){rulesFor(cs).splice(+t.dataset.rdel,1);save();return renderMain()}
+  if(t.dataset.rsp!==undefined){var cc=cfgOf(cs);if(cc.rules)delete cc.rules;else cc.rules=JSON.parse(JSON.stringify(rulesFor(cs)));save();return renderMain()}
+  if(t.dataset.surp!==undefined){S.surplus=!S.surplus;save();return renderMain()}
   if(t.dataset.v)return go(t.dataset.v);
   if(t.dataset.sn!==undefined){ui.sName=t.dataset.sn;return renderMain()}
   if(t.dataset.team!==undefined&&t.classList.contains('pill')){ui.team=t.dataset.team;ui.sName='';return renderMain()}
   if(t.dataset.dt){ui.date=t.dataset.dt;return renderMain()}
   if(t.dataset.fold){ui.fold[t.dataset.fold]=!ui.fold[t.dataset.fold];return renderTable()}
-  if(t.dataset.all){var pa=t.dataset.all.split('|'),on=pa[1]==='1';dapList(pa[0],ui.date).forEach(function(o){var k=ui.date+'|'+o.x.s+'|'+o.x.id;if(on)delete S.off[k];else S.off[k]=1});save();return renderTable()}
-  if(t.dataset.p){S.cols=PRESETS[t.dataset.p].slice();save();return renderMain()}
-  if(t.dataset.t){var k=ui.date+'|'+t.dataset.t;if(S.off[k])delete S.off[k];else S.off[k]=1;save();return renderTable()}
+  if(t.dataset.all){var pa=t.dataset.all.split('|'),on=pa[1]==='1';dapList(pa[0],ui.date).forEach(function(o){S.man[ui.date+'|'+o.x.s+'|'+o.x.id]=on?1:0});save();return renderTable()}
+  if(t.dataset.t){var kk=t.dataset.t,sp=kk.split('|'),oo=dapList(sp[0],ui.date).filter(function(z){return z.x.id===sp[1]})[0];if(oo){var kd=ui.date+'|'+kk,nv=oo.on?0:1;if(!!nv===oo.auto)delete S.man[kd];else S.man[kd]=nv}save();return renderTable()}
   if(t.dataset.rm!==undefined){S.cols.splice(+t.dataset.rm,1);save();return renderMain()}
   if(t.dataset.pool){var i=S.cols.indexOf(t.dataset.pool);if(i>-1)S.cols.splice(i,1);else S.cols.push(t.dataset.pool);save();return renderMain()}
   if(t.dataset.ms!==undefined){ui.monS=+t.dataset.ms;return renderMain()}
@@ -355,6 +421,8 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('change',function(e){var d=e.target.dataset||{};
   if(d.act!==undefined){var c=cfgOf(salesList()[ui.tsales]);if(e.target.value==='')delete c.act[d.act];else c.act[d.act]=parseFloat(e.target.value)||0;save();renderMain()}
+  if(d.rf!==undefined||d.rt!==undefined||d.rpc!==undefined){var rs=rulesFor(salesList()[ui.tsales]),i=+(d.rf!==undefined?d.rf:d.rt!==undefined?d.rt:d.rpc),r=rs[i],n=nWeeks(S.period);
+    if(r){if(d.rf!==undefined)r.from=+e.target.value;if(d.rt!==undefined)r.w=+e.target.value;if(d.rpc!==undefined)r.pct=Math.max(0,Math.min(100,parseFloat(e.target.value)||0));if(r.w<=r.from)r.w=Math.min(n,r.from+1);if(r.from>=n)r.from=n-1;save();renderMain()}}
   if(d.man!==undefined){var c2=cfgOf(salesList()[ui.tsales]);c2.man[d.man]=parseFloat(e.target.value)||0;save();renderMain()}});
 document.addEventListener('dragstart',function(e){var c=e.target.closest&&e.target.closest('.chip');if(!c)return;ui.drag={pool:c.dataset.pool||null,col:c.dataset.col!==undefined?+c.dataset.col:null,sm:c.dataset.sm||null,from:c.dataset.from||null};try{e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'}catch(_){}setTimeout(function(){c.classList.add('drag')},0)});
 document.addEventListener('dragend',function(){ui.drag=null;ui.insAt=null;document.querySelectorAll('.drag,.over,.ins').forEach(function(n){n.classList.remove('drag','over','ins')})});
