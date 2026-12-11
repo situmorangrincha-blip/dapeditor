@@ -361,7 +361,11 @@ function katRows(pg,vs,d){
 var CAP={landscape:22,portrait:36};
 function secCols(sec){var pg=sec.pg,c=pg.cols.slice();if(pg.type==='pomsum')return[];if(pg.type==='kategori'){c=c.filter(function(x){return KBY[x]});return c.length?c:['kA','kL','kB','kG']}
   c=c.filter(function(x){return !KBY[x]});if(!c.length)c=PRESETS.Standar.slice();if(pg.join&&c.indexOf('sales')<0)c.unshift('sales');return c}
-function bandsOf(cols,per){if(!per||per>=cols.length)return[cols];var b=[];for(var i=0;i<cols.length;i+=per)b.push(cols.slice(i,i+per));return b.map(function(g,i){return(i>0&&g.indexOf('nama')<0)?['nama'].concat(g):g})}
+var WCAP={portrait:58,landscape:90};
+function bandsOf(cols,per,orient,extra){var b=[];
+  if(!per){var cap=(WCAP[orient]||110)-(extra||0),tot=sum(cols,function(c){return varOf(c).w});if(!orient||tot<=cap)return[cols];
+    var cur=[],cw=0;cols.forEach(function(c){var w=varOf(c).w;if(cur.length&&cw+w>cap){b.push(cur);cur=[];cw=0;if(c!=='nama'&&cols.indexOf('nama')>-1){cur.push('nama');cw=varOf('nama').w}}cur.push(c);cw+=w});if(cur.length)b.push(cur);return b}
+  if(per>=cols.length)return[cols];for(var i=0;i<cols.length;i+=per)b.push(cols.slice(i,i+per));return b.map(function(g,i){return(i>0&&g.indexOf('nama')<0)?['nama'].concat(g):g})}
 function buildDoc(){
   var d=ui.date,vs=visSales(),secs=[],ord=S.doc.order,one=S.doc.merge==='one';
   function mk(pg,sn,list){var sec={pg:pg,s:sn,vs:list};
@@ -370,7 +374,7 @@ function buildDoc(){
   if(ord==='halaman'){S.pages.forEach(function(pg){if(pg.join)add(pg);else vs.forEach(function(s){add(pg,s)})})}
   else{vs.forEach(function(s){S.pages.forEach(function(pg){if(!pg.join)add(pg,s)})});S.pages.forEach(function(pg){if(pg.join)add(pg)})}
   var sheets=[],cur=null;
-  secs.forEach(function(sec){var pg=sec.pg,cols=secCols(sec),bands=bandsOf(cols,pg.perRow),nb=bands.length,cap=CAP[pg.orient]||22,per=Math.max(3,Math.floor((cap-2)/nb)-1),items=sec.items,chunks=[];
+  secs.forEach(function(sec){var pg=sec.pg,cols=secCols(sec),bands=bandsOf(cols,pg.perRow,pg.orient,pg.type==='kategori'?16:0),nb=bands.length,cap=CAP[pg.orient]||22,per=Math.max(3,Math.floor((cap-6)/nb)-1),items=sec.items,chunks=[];
     for(var i=0;i<Math.max(items.length,1);i+=per)chunks.push(items.slice(i,i+per));
     chunks.forEach(function(ch,ci){var last=ci===chunks.length-1,need=2+nb*(ch.length+1+(sec.kat&&last?1:0));
       var effNew=!one&&pg.newPage!==false;
@@ -429,7 +433,7 @@ function renderTable(){
   var pm=$('#pmap');if(pm)pm.innerHTML=pageMap(doc);
   $('#cmp').innerHTML=cmpBlock();
 }
-function fitInfo(pg){if(pg.type==='pomsum')return{pct:92,nb:1};var cols=pg.type==='kategori'?pg.cols.filter(function(c){return KBY[c]}):pg.cols.filter(function(c){return !KBY[c]}),bs=bandsOf(cols,pg.perRow),mx=Math.max.apply(null,bs.map(function(b){return sum(b,function(c){return varOf(c).w})}).concat([0]))+(pg.type==='kategori'?16:0),cap=pg.orient==='portrait'?72:112;return{pct:Math.round(mx/cap*100),nb:bs.length}}
+function fitInfo(pg){if(pg.type==='pomsum')return{pct:92,nb:1};var cols=pg.type==='kategori'?pg.cols.filter(function(c){return KBY[c]}):pg.cols.filter(function(c){return !KBY[c]}),bs=bandsOf(cols,pg.perRow,pg.orient,pg.type==='kategori'?16:0),mx=Math.max.apply(null,bs.map(function(b){return sum(b,function(c){return varOf(c).w})}).concat([0]))+(pg.type==='kategori'?16:0),cap=WCAP[pg.orient]||90;return{pct:Math.round(mx/cap*100),nb:bs.length}}
 function sel2(f,opts,v){return'<select class="sel" data-pf="'+f+'">'+opts.map(function(o){return'<option value="'+o[0]+'"'+(String(o[0])===String(v)?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'}
 function swb(f,on,lbl){return'<label class="row" style="gap:6px;font-weight:700"><button class="sw'+(on?' on':'')+'" data-pfsw="'+f+'" aria-label="'+lbl+'"></button>'+lbl+'</label>'}
 function pageCfg(p){
@@ -447,7 +451,7 @@ function pgBox(p,i){
   var src=p.type==='pomsum'?'progres POM':kat?'per '+DIMN[p.katBy||'sub']:({dap:'list DAP',same:'= halaman 1',top:'Top '+(p.n||'semua')+' JKS',all:'semua toko'})[p.src];
   var chips=p.type==='pomsum'?'<span class="sub" style="align-self:center">Kolom otomatis dari sheet POM, tidak perlu pick and drag</span>':p.cols.length?p.cols.map(function(c,k){return'<span class="chip" draggable="true" data-col="'+k+'" data-pgi="'+i+'">'+(k+1)+'. '+esc(varOf(c).l)+'<button class="x" data-rm="'+k+'" data-pgi="'+i+'" aria-label="Hapus kolom">×</button></span>'}).join(''):'<span class="sub" style="align-self:center">Tarik variabel ke sini</span>';
   return'<div class="pgbox'+(act?' act':'')+'" data-pgi="'+i+'"><div class="row"><span class="pgno">Hal '+(i+1)+'</span><input class="inp" data-pf="title" value="'+esc(p.title)+'" style="flex:1;min-width:120px" aria-label="Judul halaman"><button class="pill sm" data-pgmv="-1" title="Geser ke kiri">←</button><button class="pill sm" data-pgmv="1" title="Geser ke kanan">→</button><button class="pill sm" data-pgdup="1">Duplikat</button>'+(S.pages.length>1?'<button class="pill sm" data-pgdel="1">Hapus</button>':'')+'</div>'+
-  '<div class="row" style="margin-top:8px;gap:6px"><span class="tag">'+src+'</span><span class="tag">'+(p.orient==='portrait'?'Portrait':'Landscape')+'</span>'+(p.join?'<span class="tag">Semua salesman</span>':'')+'<span class="sp"></span><span class="tag '+fk+'">'+fi.pct+'% lebar'+(fi.nb>1?' · '+fi.nb+' tabel':'')+'</span></div>'+(p.type==='pomsum'?'':'<div class="row perrow" style="margin-top:8px;gap:8px"><b>'+ncols(p)+' kolom</b>'+sel2('perRow',[[0,'Semua dalam 1 baris'],[2,'2 kolom per baris'],[3,'3 kolom per baris'],[4,'4 kolom per baris'],[5,'5 kolom per baris'],[6,'6 kolom per baris'],[7,'7 kolom per baris'],[8,'8 kolom per baris'],[9,'9 kolom per baris'],[10,'10 kolom per baris']],p.perRow)+'<span class="sub">→ '+fi.nb+' tabel bertumpuk · ±'+perSheet(p,fi.nb)+' baris data per lembar</span></div>')+
+  '<div class="row" style="margin-top:8px;gap:6px"><span class="tag">'+src+'</span><span class="tag">'+(p.orient==='portrait'?'Portrait':'Landscape')+'</span>'+(p.join?'<span class="tag">Semua salesman</span>':'')+'<span class="sp"></span><span class="tag '+fk+'">'+fi.pct+'% lebar'+(fi.nb>1?' · '+fi.nb+' tabel':'')+'</span></div>'+(p.type==='pomsum'?'':'<div class="row perrow" style="margin-top:8px;gap:8px"><b>'+ncols(p)+' kolom</b>'+sel2('perRow',[[0,'Otomatis (pas lebar kertas)'],[2,'2 kolom per baris'],[3,'3 kolom per baris'],[4,'4 kolom per baris'],[5,'5 kolom per baris'],[6,'6 kolom per baris'],[7,'7 kolom per baris'],[8,'8 kolom per baris'],[9,'9 kolom per baris'],[10,'10 kolom per baris']],p.perRow)+'<span class="sub">→ '+fi.nb+' tabel bertumpuk · ±'+perSheet(p,fi.nb)+' baris data per lembar</span></div>')+
   '<div class="bar" style="margin:8px 0"><i class="'+fk+'" style="width:'+Math.min(100,fi.pct)+'%"></i></div>'+
   '<div class="paper" data-pgi="'+i+'">'+chips+'</div>'+
   '<div class="row" style="margin-top:8px;gap:6px">'+presets+'</div>'+

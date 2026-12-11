@@ -105,6 +105,9 @@ tr.off td{opacity:.38}
 
 
 
+
+
+
 /* ---- halaman dokumen ---- */
 .sheet{background:#fff;border:2.5px solid var(--ink);border-radius:14px;box-shadow:0 5px 0 var(--ink);padding:16px 18px;margin:0 auto 22px;position:relative;overflow:hidden}
 .sheet.land{max-width:1180px;aspect-ratio:auto;min-height:0}
@@ -126,6 +129,8 @@ tr.off td{opacity:.38}
  .sheet.land{page:land}.sheet.port{page:port}
  .sheet-h{border-bottom:2px solid #000}
  .pmap{display:none!important}
+ .sheet .tw{overflow:visible!important}
+ .sheet table{width:100%}
 }
 @page land{size:A4 landscape;margin:10mm}
 @page port{size:A4 portrait;margin:10mm}
@@ -170,3 +175,5 @@ body,button,input,select,textarea{font-family:var(--fw,'Montserrat'),system-ui,s
 .sheet .sheet-h b,.sheet>div>b{font-size:calc(15px*var(--ds,1))}
 .sheet .sub{font-size:calc(12.5px*var(--ds,1))}
 .sheet .pomt td,.sheet .pomt th{font-size:calc(12px*var(--ds,1))}
+.sheet .tw th{white-space:normal;line-height:1.15}
+@media print{.sheet .tw td{padding-top:5px!important;padding-bottom:5px!important}.sheet .tw th{padding-top:6px!important;padding-bottom:6px!important}}
