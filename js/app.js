@@ -46,6 +46,14 @@ function num(v){var n=Number(v);return isFinite(n)?n:0}
 function parseDay(t){var u=String(t||'').toUpperCase().replace(/MINGGU\s*\d\s*&\s*\d/g,'');for(var i=0;i<DAYS.length;i++)if(u.indexOf(DAYS[i].toUpperCase())>-1)return DAYS[i];return ''}
 function parsePk(t){var m=String(t||'').match(/(\d)\s*&\s*(\d)/);return m?m[1]+'&'+m[2]:'M'}
 function teamOf(t){t=String(t||'').toUpperCase();return t.indexOf('BIMA')>-1?'Bima':t.indexOf('YUDISTIRA')>-1?'Yudistira':'Arjuna'}
+function gsSheet(wb){var n=wb.SheetNames.filter(function(x){return /^greenstore$/i.test(x.trim())})[0]||wb.SheetNames.filter(function(x){return /store\s*performance|green\s*store/i.test(x)})[0];return n?wb.Sheets[n]:null}
+function parseGreen(wb,warn){var G={},gsh=gsSheet(wb);
+  if(gsh){try{trimRef(gsh);var gr=XLSX.utils.sheet_to_json(gsh,{header:1,raw:true,defval:null}),gh=findRow(gr,function(r){return r.some(function(c){return norm(c)==='id customer'})},15);
+    if(gh>=0){var H2=gr[gh].map(norm),ix=function(n){return H2.indexOf(n)},ci=ix('id customer'),ip=ix('actual picos'),it=ix('total target sku mss'),ia=ix('actual sku mss'),ipt=ix('total target sku pom'),ipa=ix('actual sku pom'),icc=ix('cc5'),ist=ix('status green store'),igr=ix('gs remarks'),ipr=ix('picos remarks'),imr=ix('mss remarks'),ipo=ix('pom remarks');
+      var tx=function(g,i){return i>-1&&g[i]!=null?String(g[i]).trim():''};
+      for(var q2=gh+1;q2<gr.length;q2++){var g=gr[q2];if(!g||!g[ci])continue;G[String(g[ci]).trim()]=[num(g[ip]),num(g[it]),num(g[ia]),num(g[ipt]),num(g[ipa]),String(g[icc]||''),tx(g,ist),tx(g,igr),tx(g,ipr),tx(g,imr),tx(g,ipo)]}}
+    else warn.push('Header GREENSTORE (ID Customer) tidak ketemu')}catch(e){warn.push('GREENSTORE: '+e.message)}}
+  return G}
 function parseWorkbook(wb,dateStr){
   var out={warn:[],info:[]};var per=dateStr.slice(0,7);
   var shP=wb.Sheets['PLAN BE'],shT=wb.Sheets['TGT N ACT PER TOKO'];
@@ -78,11 +86,7 @@ function parseWorkbook(wb,dateStr){
   SKUMAP=S.skuMap||null;var L={},okS=[];
   [['OMSET PER SKU','o'],['QTY PER SKU','q']].forEach(function(z){var ws=wb.Sheets[z[0]];if(!ws){out.warn.push(wb.SheetNames.indexOf(z[0])>-1?'Sheet '+z[0]+' ada tapi tidak bisa dibaca browser (biasanya file Excel membengkak: 1 juta baris kosong ber-format). Di Excel hapus baris kosong di bawah data lalu simpan, ukuran file turun drastis. Qty L3M sementara kosong':'Sheet '+z[0]+' tidak ada ('+(z[1]==='o'?'omset':'qty')+' L3M/kategori kosong)');return}try{if(aggSku(ws,z[1],L))okS.push(z[0]);else out.warn.push('Header "szName" di '+z[0]+' tidak ketemu')}catch(e){out.warn.push(z[0]+': '+e.message)}});
   Object.keys(L).forEach(function(id){var e=L[id];[e.o,e.q].forEach(function(a){for(var i=0;i<3;i++)a[i]=Math.round(a[i]*10)/10});[e.c,e.p,e.k,e.b].forEach(function(m){Object.keys(m).forEach(function(k){var a=m[k];m[k]=[Math.round(a[0]),Math.round(a[1]*10)/10,Math.round(a[2]),Math.round(a[3]),Math.round(a[4]*10)/10,Math.round(a[5]*10)/10]})})});
-  var gsh=wb.Sheets['GREENSTORE'],G={};
-  if(gsh){try{trimRef(gsh);var gr=XLSX.utils.sheet_to_json(gsh,{header:1,raw:true,defval:null}),gh=findRow(gr,function(r){return r.some(function(c){return norm(c)==='id customer'})},15);
-    if(gh>=0){var H2=gr[gh].map(norm),ix=function(n){return H2.indexOf(n)},ci=ix('id customer'),ip=ix('actual picos'),it=ix('total target sku mss'),ia=ix('actual sku mss'),ipt=ix('total target sku pom'),ipa=ix('actual sku pom'),icc=ix('cc5');
-      for(var q2=gh+1;q2<gr.length;q2++){var g=gr[q2];if(!g||!g[ci])continue;G[String(g[ci]).trim()]=[num(g[ip]),num(g[it]),num(g[ia]),num(g[ipt]),num(g[ipa]),String(g[icc]||'')]}}
-    else out.warn.push('Header GREENSTORE (ID Customer) tidak ketemu')}catch(e){out.warn.push('GREENSTORE: '+e.message)}}
+  var G=parseGreen(wb,out.warn);
   out.gs=G;out.gsn=Object.keys(G).length;
   try{out.pom=parsePom(wb)}catch(e){out.warn.push('POM: '+e.message)}
   out.l3=L;out.l3n=Object.keys(L).length;out.stores=stores;out.plan=plan;return out;
@@ -236,6 +240,8 @@ var VARS=[
 {id:'lmq',l:'Qty bulan lalu (ctn)',g:'Omset',w:9,k:'q',v:function(o){return l3of(o.x).q2}},
 {id:'so',l:'SO upload terakhir',g:'Omset',w:11,k:'r',v:function(o){var d=soOf(o.x,S.asof);return gv(o,'so',d==null?0:d)}},
 {id:'ca',l:'Status omset',g:'Status',w:9,k:'t',v:function(o){return o.x.act>0?(o.x.tgt&&o.x.act>=o.x.tgt?'Capai':'Ada omset'):'Belum'}}];
+function remTx(v){v=String(v||'').toUpperCase();return v==='CAPAI'?'Capai':(v?'Belum':'')}
+function gsBad(id,i,good){var e=S.gs&&S.gs[id];return !!e&&String(e[i]||'').toUpperCase()!==good}
 function gsv(o,i,d){var e=S.gs&&S.gs[o.x.id];return e?e[i]:d}
 function gsg(o,k,calc){var v=S.ov[k+'|'+o.x.id];return v!==undefined?v:calc}
 VARS.push(
@@ -250,6 +256,11 @@ VARS.push(
 {id:'gsPomT',l:'GS Target SKU POM',g:'GreenStore',w:8,k:'q',v:function(o){return gv(o,'gsPomT',gsv(o,3,0))}},
 {id:'gsPomA',l:'GS Actual SKU POM',g:'GreenStore',w:8,k:'q',v:function(o){return gv(o,'gsPomA',gsv(o,4,0))}},
 {id:'gsPomGap',l:'GS GAP POM',g:'GreenStore',w:8,k:'q',v:function(o){return gv(o,'gsPomGap',Math.max(0,gsv(o,3,0)-gsv(o,4,0)))}},
+{id:'gsStatus',l:'GS Status Green Store',g:'GreenStore',w:10,k:'t',v:function(o){var v=gsv(o,6,'');return v==='Yes'?'GREEN':(v?'Belum':'')}},
+{id:'gsRem',l:'GS Remarks (Green Store)',g:'GreenStore',w:11,k:'t',v:function(o){return remTx(gsv(o,7,''))}},
+{id:'gsPicosR',l:'GS Remarks PICOS',g:'GreenStore',w:11,k:'t',v:function(o){return remTx(gsv(o,8,''))}},
+{id:'gsMssR',l:'GS Remarks MSS',g:'GreenStore',w:11,k:'t',v:function(o){return remTx(gsv(o,9,''))}},
+{id:'gsPomR',l:'GS Remarks POM',g:'GreenStore',w:11,k:'t',v:function(o){return remTx(gsv(o,10,''))}},
 {id:'gsCC5',l:'GS CC5',g:'GreenStore',w:16,k:'t',v:function(o){return gsv(o,5,'')}});
 VARS.push(
 {id:'pomN',l:'POM sudah (grup)',g:'POM',w:8,k:'q',v:function(o){return pomFocus().length-pomMiss(o.x.id)}},
@@ -273,7 +284,7 @@ function catList(t,m){if(!cacheCats){cacheCats={sub:{},prin:{},kat:{},brand:{}};
 var VIEWS=[['home','Beranda'],['susun','Susun DAP'],['monitor','DAP vs SO'],['target','Target & BE'],['tim','Tim'],['upload','Upload']];
 function renderTop(){$('#top').innerHTML='<div class="card brand"><div class="logo">D</div><b>DAP Planner</b></div><nav class="card nav" aria-label="Menu">'+VIEWS.map(function(v){return'<button class="pill'+(ui.view===v[0]?' on':'')+'" data-v="'+v[0]+'">'+v[1]+'</button>'}).join('')+'</nav><div class="card who"><div class="av">RM</div><div><b>Rincha</b><div class="sub" style="color:#0b3d35">SP Kebayoran'+(S.asof?' · data '+S.asof.slice(8)+'/'+S.asof.slice(5,7):'')+'</div></div></div>'}
 function go(v){ui.view=v;renderTop();renderMain();window.scrollTo(0,0)}
-function empty(t){return'<div class="card c-ye empty"><h1>'+t+'</h1><div class="sub" style="color:#4b3a00;margin:6px 0 14px">Upload Excel_Template_for_DAP.xlsx dulu supaya halaman ini terisi.</div><div class="row" style="justify-content:center"><button class="btn" data-v="upload">Ke halaman Upload</button><button class="btn w" data-tpl="all">Unduh template Excel</button><button class="btn or" data-demo="1">Muat data contoh</button></div></div>'}
+function empty(t){return'<div class="card c-ye empty"><h1>'+t+'</h1><div class="sub" style="color:#4b3a00;margin:6px 0 14px">Upload Excel_Template_for_DAP.xlsx dulu supaya halaman ini terisi.</div><div class="row" style="justify-content:center"><button class="btn" data-v="upload">Ke halaman Upload</button><button class="btn w" data-tpl="all">Unduh 1 Excel (semua sheet)</button><button class="btn or" data-demo="1">Muat data contoh</button></div></div>'}
 function renderMain(){
   var v=ui.view,h;applyFont();
   if(v==='upload')h=upload();else if(!S.stores.length)h=empty('Belum ada data');
@@ -310,7 +321,7 @@ function cmpBlock(){
 function passF(o){var q=ui.q.toLowerCase(),x=o.x;
   if(ui.chf!=='Semua'&&x.ch!==ui.chf)return false;if(q&&x.nama.toLowerCase().indexOf(q)<0&&x.id.toLowerCase().indexOf(q)<0)return false;
   if(ui.pkf!=='Semua'&&x.pk!==ui.pkf)return false;
-  if(ui.stf==='PomBelum'&&pomMiss(x.id)===0)return false;if(ui.stf==='Belum'&&x.act>0)return false;if(ui.stf==='Ada'&&!(x.act>0))return false;if(ui.stf==='Capai'&&!(x.tgt&&x.act>=x.tgt))return false;
+  if(!statusPass(ui.stf,x))return false;if(ui.stf==='PomBelum'&&pomMiss(x.id)===0)return false;if(ui.stf==='Belum'&&x.act>0)return false;if(ui.stf==='Ada'&&!(x.act>0))return false;if(ui.stf==='Capai'&&!(x.tgt&&x.act>=x.tgt))return false;
   if(ui.onlyOn&&!o.on)return false;return true}
 function mainRows(s,d){var all=dapList(s,d),list=all.filter(passF);
   list.sort(function(a,b){return ui.sort==='rank'?a.rank-b.rank:ui.sort==='nama'?a.x.nama.localeCompare(b.x.nama):ui.sort==='act'?b.x.act-a.x.act:ui.sort==='gap'?(b.x.tgt-b.x.act)-(a.x.tgt-a.x.act):b.t-a.t});
@@ -327,7 +338,7 @@ function tblHtml(list,cols,d,sw,tot){
   var foot=tot?'<tfoot><tr class="gt">'+(sw?'<td class="noprint"></td>':'')+cols.map(function(c,i){return totCell(c,tot,i===0)}).join('')+'</tr></tfoot>':'';
   return'<div class="tw" style="margin-top:8px"><table><thead>'+head+'</thead><tbody>'+body+'</tbody>'+foot+'</table></div>'}
 /* ---- halaman & dokumen ---- */
-function statusPass(stf,x){if(stf==='PomBelum'&&pomMiss(x.id)===0)return false;if(stf==='Belum'&&x.act>0)return false;if(stf==='Ada'&&!(x.act>0))return false;if(stf==='Capai'&&!(x.tgt&&x.act>=x.tgt))return false;return true}
+function statusPass(stf,x){if(stf==='GsBelum'&&!gsBad(x.id,6,'YES'))return false;if(stf==='PicosBelum'&&!gsBad(x.id,8,'CAPAI'))return false;if(stf==='MssBelum'&&!gsBad(x.id,9,'CAPAI'))return false;if(stf==='PomGsBelum'&&!gsBad(x.id,10,'CAPAI'))return false;if(stf==='PomBelum'&&pomMiss(x.id)===0)return false;if(stf==='Belum'&&x.act>0)return false;if(stf==='Ada'&&!(x.act>0))return false;if(stf==='Capai'&&!(x.tgt&&x.act>=x.tgt))return false;return true}
 function sortBy(l,by,dir){return l.sort(function(a,b){return dir==='asc'?mv(a,by)-mv(b,by):mv(b,by)-mv(a,by)})}
 function pageRows(pg,s,d){
   if(pg.src==='dap')return mainRows(s,d).list;
@@ -424,7 +435,7 @@ function swb(f,on,lbl){return'<label class="row" style="gap:6px;font-weight:700"
 function pageCfg(p){
   if(p.type==='pomsum')return'<div class="row" style="gap:8px"><span class="sub">Tabel progres POM per salesman (Target, Actual, Ach, Sisa, Target Harian per grup) diambil otomatis dari sheet POM.</span>'+sel2('orient',[['landscape','Kertas landscape'],['portrait','Kertas portrait']],p.orient)+swb('newPage',p.newPage!==false,'Mulai halaman baru')+'</div>';var kat=p.type==='kategori',h='<div class="row" style="gap:8px">'+sel2('type',[['toko','Tabel toko'],['kategori','Tabel per kategori']],p.type);
   if(!kat){h+=sel2('src',[['dap','Isi: list toko DAP'],['same','Isi: sama dgn halaman 1'],['top','Isi: Top N toko JKS hari itu'],['all','Isi: semua toko salesman']],p.src);
-    if(p.src==='top'||p.src==='all')h+=sel2('by',[['l3o','urut Omset L3M'],['l3q','urut Qty L3M'],['lmo','urut Omset bulan lalu'],['tgt','urut Target DAP'],['tbl','urut Target bulan'],['act','urut Actual MTD'],['gap','urut GAP bulan'],['pomgap','urut Belum POM terbanyak']],p.by)+sel2('dir',[['desc','Terbesar'],['asc','Terkecil']],p.dir)+sel2('n',[[5,'Top 5'],[10,'Top 10'],[15,'Top 15'],[20,'Top 20'],[30,'Top 30'],[50,'Top 50'],[0,'Semua']],p.n)+sel2('stf',[['Semua','Semua status'],['Belum','Belum omset'],['PomBelum','Belum POM'],['Ada','Ada omset'],['Capai','Capai target']],p.stf)}
+    if(p.src==='top'||p.src==='all')h+=sel2('by',[['l3o','urut Omset L3M'],['l3q','urut Qty L3M'],['lmo','urut Omset bulan lalu'],['tgt','urut Target DAP'],['tbl','urut Target bulan'],['act','urut Actual MTD'],['gap','urut GAP bulan'],['pomgap','urut Belum POM terbanyak']],p.by)+sel2('dir',[['desc','Terbesar'],['asc','Terkecil']],p.dir)+sel2('n',[[5,'Top 5'],[10,'Top 10'],[15,'Top 15'],[20,'Top 20'],[30,'Top 30'],[50,'Top 50'],[0,'Semua']],p.n)+sel2('stf',[['Semua','Semua status'],['Belum','Belum omset'],['PomBelum','Belum POM'],['GsBelum','Belum Green Store'],['PicosBelum','PICOS belum capai'],['MssBelum','MSS belum capai'],['PomGsBelum','POM (GS) belum capai'],['Ada','Ada omset'],['Capai','Capai target']],p.stf)}
   else h+=sel2('katBy',[['sub','Baris: SubBrand'],['brand','Baris: Brand'],['kat','Baris: Kategori'],['prin','Baris: Principal']],p.katBy)+sel2('katScope',[['dap','Dari toko DAP hari itu'],['all','Dari semua toko salesman']],p.katScope)+sel2('katN',[[5,'Top 5'],[8,'Top 8'],[12,'Top 12'],[20,'Top 20'],[0,'Semua']],p.katN);
   h+=sel2('orient',[['landscape','Kertas landscape'],['portrait','Kertas portrait']],p.orient)+swb('newPage',p.newPage!==false,'Mulai halaman baru')+(kat?'':swb('join',!!p.join,'Gabung semua salesman'))+'</div>';
   return h}
@@ -489,7 +500,7 @@ function susun(){
   '<div class="card noprint" style="margin-bottom:16px"><div class="row"><h2>Pemilihan otomatis toko DAP</h2><span class="sub">Toko di luar top tidak masuk DAP otomatis (bisa dimasukkan manual)</span></div><div class="row" style="margin-top:10px"><span class="sub">Muat</span>'+sel('pages',[[1,'1 halaman'],[2,'2 halaman']],S.pages_)+'<span class="sub">Top</span>'+sel('topn',[['auto','Otomatis ('+(S.pages_*ROWS)+' toko)'],['all','Semua toko'],[10,'10'],[15,'15'],[20,'20'],[25,'25'],[30,'30'],[40,'40'],[50,'50'],[60,'60']],S.topN)+'<span class="sub">berdasarkan</span>'+sel('rankby',[['l3o','Omset L3M'],['l3q','Qty L3M'],['tgt','Target DAP'],['act','Actual MTD'],['gap','GAP bulan'],['pomgap','Belum POM terbanyak'],['tbl','Target bulan']],S.rankBy)+
   '<label class="row" style="gap:6px;font-weight:700"><button class="sw'+(S.scaleBE?' on':'')+'" id="scale" aria-label="Skala ke BE harian"></button>Skala target ke BE harian</label></div></div>'+
   '<div class="card noprint" style="margin-bottom:16px"><div class="row"><h2>Filter halaman DAP</h2><span class="sp"></span><input class="inp" id="q" placeholder="Cari toko" value="'+esc(ui.q)+'" aria-label="Cari toko"><select class="sel" id="chf"><option>Semua</option></select>'+
-  sel('pkf',[['Semua','Semua pekan'],['M','Mingguan'],['1&3','Pekan 1&3'],['2&4','Pekan 2&4']],ui.pkf)+sel('stf',[['Semua','Semua status omset'],['Belum','Belum omset'],['PomBelum','Belum POM'],['Ada','Ada omset'],['Capai','Capai target bulan']],ui.stf)+sel('sort',[['rank','Urut: peringkat top'],['tgt','Urut: target DAP'],['nama','Urut: nama'],['act','Urut: actual'],['gap','Urut: GAP']],ui.sort)+
+  sel('pkf',[['Semua','Semua pekan'],['M','Mingguan'],['1&3','Pekan 1&3'],['2&4','Pekan 2&4']],ui.pkf)+sel('stf',[['Semua','Semua status omset'],['Belum','Belum omset'],['PomBelum','Belum POM'],['GsBelum','Belum Green Store'],['PicosBelum','PICOS belum capai'],['MssBelum','MSS belum capai'],['PomGsBelum','POM (GS) belum capai'],['Ada','Ada omset'],['Capai','Capai target bulan']],ui.stf)+sel('sort',[['rank','Urut: peringkat top'],['tgt','Urut: target DAP'],['nama','Urut: nama'],['act','Urut: actual'],['gap','Urut: GAP']],ui.sort)+
   '<label class="row" style="gap:6px;font-weight:700"><button class="sw'+(ui.onlyOn?' on':'')+'" id="onlyon" aria-label="Hanya yang masuk"></button>Hanya yang masuk</label></div></div>'+
   '<div id="tbl"></div></div>';
 }
@@ -512,7 +523,7 @@ function loadDemo(){
         cat[sb]=[o,q,c,b,Math.round(c/28000*10)/10,Math.round(b/28000*10)/10];var pr=prins[k%3];var p=pri[pr]||(pri[pr]=[0,0,0,0,0,0]);for(var z=0;z<6;z++)p[z]+=cat[sb][z]}});
       Object.keys(cat).forEach(function(k){o3+=cat[k][0];q3+=cat[k][1];o0+=cat[k][2];o2+=cat[k][3];q0+=cat[k][4];q2+=cat[k][5]});
       l3[id]={o:[o0,o3,o2],q:[q0,q3,q2],c:cat,p:pri};
-      if(R()<.8){var mT=6+Math.floor(R()*6),mA=Math.min(mT,Math.floor(mT*R()*1.1)),pT=4+Math.floor(R()*5),pA=Math.min(pT,Math.floor(pT*R()*1.1));gs[id]=[Math.round(R()*40),mT,mA,pT,pA,'CC5-'+(1+Math.floor(R()*9))]}
+      if(R()<.8){var mT=6+Math.floor(R()*6),mA=Math.min(mT,Math.floor(mT*R()*1.1)),pT=4+Math.floor(R()*5),pA=Math.min(pT,Math.floor(pT*R()*1.1));gs[id]=[Math.round(R()*40),mT,mA,pT,pA,'CC5-'+(1+Math.floor(R()*9)),R()<.2?'Yes':'No',R()<.2?'CAPAI':'TIDAK',R()<.6?'CAPAI':'TIDAK CAPAI',mA>=mT?'CAPAI':'TIDAK CAPAI',pA>=pT?'CAPAI':'TIDAK CAPAI']}
     }
     var sumT=sum(st.filter(function(x){return x.s===s}),function(x){return x.tgt});
     for(var d=1;d<=31;d++){var dt=new Date(2026,11,d),w=dt.getDay();daily[d]=w===0?0:Math.round(sumT/26/1e5)*1e5*(.9+R()*.2)}
@@ -552,7 +563,7 @@ function exportXlsx(){
 function monDates(){return snapDates().filter(function(d,i){return i>0})}
 function monitor(){
   var md=monDates();
-  if(!md.length)return'<div class="stag"><div class="card c-ye empty"><h1>Butuh minimal 2 upload</h1><div class="sub" style="color:#4b3a00;margin:6px 0 14px">SO per toko dihitung dari selisih Actual antar upload harian. Upload hari ini sudah tersimpan; setelah upload berikutnya halaman ini terisi.</div><div class="row" style="justify-content:center"><button class="btn" data-v="upload">Ke Upload</button><button class="btn w" data-tpl="all">Unduh template Excel</button></div></div></div>';
+  if(!md.length)return'<div class="stag"><div class="card c-ye empty"><h1>Butuh minimal 2 upload</h1><div class="sub" style="color:#4b3a00;margin:6px 0 14px">SO per toko dihitung dari selisih Actual antar upload harian. Upload hari ini sudah tersimpan; setelah upload berikutnya halaman ini terisi.</div><div class="row" style="justify-content:center"><button class="btn" data-v="upload">Ke Upload</button><button class="btn w" data-tpl="all">Unduh 1 Excel (semua sheet)</button></div></div></div>';
   if(!ui.monDate||md.indexOf(ui.monDate)<0)ui.monDate=md[md.length-1];
   var d=ui.monDate,sl=salesList(),prev=snapDates()[snapDates().indexOf(d)-1];
   var tabs='<button class="pill sm'+(ui.monS<0?' on':'')+'" data-ms="-1">Semua</button>'+sl.map(function(x,i){return'<button class="pill sm'+(i===ui.monS?' on':'')+'" data-ms="'+i+'">'+esc(short(x))+'</button>'}).join('');
@@ -603,7 +614,7 @@ function upload(){
   var ds=snapDates();
   return'<div class="stag"><div style="margin-bottom:14px"><h1>Upload Excel daily</h1><div class="sub">Satu file Excel_Template_for_DAP.xlsx. Dibaca di browser lu, tidak dikirim ke mana-mana.</div></div>'+
   '<div class="row noprint" style="margin-bottom:12px"><button class="btn or" data-demo="1">Muat data contoh</button><span class="sub">Lihat seluruh web dengan data dummy tanpa upload</span></div><div class="drop" id="drop" style="margin-bottom:16px"><h2>Tarik file Excel ke sini</h2><div class="row" style="justify-content:center;margin:12px 0"><label class="fld" style="color:#4b3a00">Tanggal data (Actual sampai tanggal)<input type="date" class="inp" id="ud" value="'+ui.upDate+'"></label></div><label class="btn" style="display:inline-block;cursor:pointer">Pilih file<input type="file" accept=".xlsx,.xlsm" id="fl" style="display:none"></label><div class="sub" id="upst" style="color:#4b3a00;margin-top:10px">'+(ui.msg||'')+'</div></div>'+
-  '<div class="card c-te" style="margin-bottom:16px"><div class="row"><div><h2>Template Excel</h2><div class="sub" style="color:var(--ink)">Format yang dibaca web ini. Unduh, isi, lalu upload di atas.</div></div><span class="sp"></span><button class="btn" data-tpl="all">Unduh template lengkap</button></div><div class="g g3" style="margin-top:12px">'+TPL_ORDER.map(function(n){return'<div class="up"><div style="flex:1;min-width:0"><b>'+n+'</b><div class="sub">'+TPL_INFO[n]+'</div></div><button class="pill sm" data-tpl="'+n+'">Unduh</button></div>'}).join('')+'</div></div>'+
+  '<div class="card c-te" style="margin-bottom:16px"><div class="row"><div><h2>Template Excel</h2><div class="sub" style="color:var(--ink)">Pilih: 1 Excel berisi semua sheet (tombol kanan), atau unduh per sheet di bawah.</div></div><span class="sp"></span><button class="btn" data-tpl="all">Unduh 1 Excel (semua sheet)</button></div><div class="g g3" style="margin-top:12px">'+TPL_ORDER.map(function(n){return'<div class="up"><div style="flex:1;min-width:0"><b>'+n+'</b><div class="sub">'+TPL_INFO[n]+'</div></div><button class="pill sm" data-tpl="'+n+'">Unduh</button></div>'}).join('')+'</div></div>'+
   '<div class="g g2"><div class="card"><h2>Data tersimpan</h2><div class="sub" style="margin:8px 0">'+(S.stores.length?S.stores.length+' toko · '+salesList().length+' salesman · periode '+S.period+' · file '+esc(S.file||'-'):'Belum ada')+'</div><div class="sub">Riwayat upload: '+(ds.length?ds.join(', '):'-')+'</div><div class="row" style="margin-top:12px"><button class="btn w" id="exp">Unduh backup</button><label class="btn w" style="cursor:pointer">Pulihkan backup<input type="file" accept=".json" id="imp" style="display:none"></label><button class="btn or" id="rst">Hapus semua</button></div></div>'+
   '<div class="card c-pk"><h2>Cara kerja SO</h2><div class="sub" style="margin-top:8px;color:var(--ink)">Tiap upload harian disimpan sebagai snapshot. SO per toko = Actual hari itu dikurangi Actual upload sebelumnya, lalu dibandingkan dengan target DAP toko tersebut. Upload sehari sekali, tanggal data diisi sesuai Actual di file.</div></div></div></div>';
 }
@@ -613,6 +624,7 @@ function doFile(f){
     var wb=XLSX.read(fr.result,{type:'array',cellDates:false,dense:false});var d=($('#ud')||{}).value||ui.upDate;ui.upDate=d;
     var mp=parseSkuMap(wb);if(mp){S.skuMap=mp;SKUMAP=mp;cacheCats=null;save()}
     if(mp&&!wb.Sheets['TGT N ACT PER TOKO']){ui.msg='Database SKU tersimpan: '+Object.keys(mp).length+' SKU. Mapping dipakai saat upload data harian berikutnya (upload ulang file harian terakhir agar kategori/brand ikut terbarui).';renderMain();return}
+    if(!wb.Sheets['TGT N ACT PER TOKO']&&gsSheet(wb)){var w0=[],G0=parseGreen(wb,w0),n0=Object.keys(G0).length;if(n0){S.gs=Object.assign({},S.gs||{},G0);save();ui.msg='GreenStore tersimpan: '+n0+' toko (status + remarks PICOS/MSS/POM ikut terbaca).'+(w0.length?' '+w0.join(' · '):'');renderMain();return}}
     var o=parseWorkbook(wb,d);applyUpload(o,d,f.name);
     ui.date=(d.slice(0,7)===today.slice(0,7)?today:d);
     ui.msg=o.stores.length+' toko terbaca.'+(o.gsn?' GreenStore '+o.gsn+' toko.':'')+(o.pom?' POM '+o.pom.n+' toko.':'')+(S.skuMap?' Mapping SKU '+Object.keys(S.skuMap).length+'.':'')+(o.plan?' PLAN BE '+Object.keys(o.plan.rows).length+' salesman.':'')+(o.warn.length?' Catatan: '+o.warn.join(' · '):'');
@@ -622,7 +634,7 @@ function doFile(f){
 }
 
 /* ---------- template Excel ---------- */
-var TPL_INFO={'MAPPING SKU':'Database SKU: kode SKU → Brand, SubBrand, Kategori, Principal. Dipakai untuk pilihan baris/kolom kategori di halaman DAP','POM DESEMBER':'Dipakai: target/actual/ach/sisa/target harian POM per salesman per grup SKU (tabel progres POM)','POM PER OUTLET':'Dipakai: toko yang sudah POM per grup (angka 1). Toko yang belum POM jadi indikator prioritas masuk DAP','TGT N ACT PER TOKO':'Dipakai: daftar toko, target bulan, Actual MTD, hari kunjungan (kolom JKS)','PLAN BE':'Dipakai: BE per hari + BE WEEK1-5 per salesman','JKS':'Opsional (belum dibaca v1, tersedia untuk rujukan)','GREENSTORE':'Opsional (belum dibaca v1)','OMSET PER SKU':'Dipakai: omset L3M, bulan ini/lalu per toko, dan per kategori (SubBrand/Principal)','QTY PER SKU':'Dipakai: qty (ctn) L3M dan bulan lalu per toko dan per kategori'};
+var TPL_INFO={'MAPPING SKU':'Database SKU: kode SKU → Brand, SubBrand, Kategori, Principal. Dipakai untuk pilihan baris/kolom kategori di halaman DAP','POM DESEMBER':'Dipakai: target/actual/ach/sisa/target harian POM per salesman per grup SKU (tabel progres POM)','POM PER OUTLET':'Dipakai: toko yang sudah POM per grup (angka 1). Toko yang belum POM jadi indikator prioritas masuk DAP','TGT N ACT PER TOKO':'Dipakai: daftar toko, target bulan, Actual MTD, hari kunjungan (kolom JKS)','PLAN BE':'Dipakai: BE per hari + BE WEEK1-5 per salesman','JKS':'Opsional (belum dibaca v1, tersedia untuk rujukan)','GREENSTORE':'Dipakai: PICOS, target/actual MSS & POM, Status Green Store + 4 kolom REMARKS (GS, PICOS, MSS, POM) sebagai indikator DAP. Bisa juga diupload sendiri (file export Store Performance apa adanya)','OMSET PER SKU':'Dipakai: omset L3M, bulan ini/lalu per toko, dan per kategori (SubBrand/Principal)','QTY PER SKU':'Dipakai: qty (ctn) L3M dan bulan lalu per toko dan per kategori'};
 var TPL_ORDER=['TGT N ACT PER TOKO','PLAN BE','OMSET PER SKU','QTY PER SKU','POM DESEMBER','POM PER OUTLET','MAPPING SKU','JKS','GREENSTORE'];
 function tplSheet(name){
   var per=(S.period||ymd(new Date()).slice(0,7)),p=per.split('-'),y=+p[0],m=+p[1],n=dim(per),f=new Date(y,m-1,1).getDay(),a=[];
@@ -651,7 +663,7 @@ function tplSheet(name){
     a.push(['','','szName','SzCustId','CRDMA2','CWSCM8P','GPLMG8/PGMFZ1','GRKBW5/ORBS','LYSBL5']);
     a.push(['','','CONTOH Nama Salesman','0005-00-000000001','',1,1,'','']);
   }else if(name==='GREENSTORE'){
-    a.push(['GREENSTORE (opsional)']);a.push([]);a.push(['No','Area','Region','Depo','Nama Salesman','NIK','Salesman Department','Nama Toko','ID Customer','CC5','Actual PICOS','Total Target SKU MSS','Actual SKU MSS','vs MSS Target','Total Target SKU POM','Actual SKU POM']);
+    a.push(['Dashboard Green Store - Store Performance (export apa adanya dari dashboard; nama sheet boleh GREENSTORE atau Store Performance)']);a.push(['Dipakai: Actual PICOS, target/actual SKU MSS & POM, Status Green Store, dan 4 kolom REMARKS (GS, PICOS, MSS, POM)']);a.push([]);a.push(['No','Area','Region','Depo','Nama Salesman','NIK','Salesman Department','Nama Toko','ID Customer','CC5','Actual PICOS','Total Target SKU MSS','Actual SKU MSS','vs MSS Target','Total Target SKU POM','Actual SKU POM','vs POM Target','Status Green Store','GS REMARKS','PICOS REMARKS','MSS REMARKS','POM REMARKS']);a.push(['CONTOH',1,'Area 2','Region Jatakalbar','SP KEBAYORAN','CONTOH Nama Salesman','','','CONTOH TOKO','0005-00-000000001','WS-SNK-MEDIUM-ITG',50,4,2,'',3,1,'','No','TIDAK','CAPAI','TIDAK CAPAI','TIDAK CAPAI']);
   }else{
     var om=name==='OMSET PER SKU',vh=om?'NetSalesPKD':'Total SalesUnit',E=function(){return new Array(25).fill('')};
     var r1=E();r1[0]=name+' (pivot OLAP: refresh saja, 3 blok berdampingan)';a.push(r1);a.push(E());a.push(E());a.push(E());
