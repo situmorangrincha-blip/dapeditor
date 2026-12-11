@@ -18,3 +18,13 @@ Web statis (HTML + JS, tanpa build) untuk menyusun DAP harian, memantau DAP vs S
 3. Template Excel bisa diunduh dari menu Upload (lengkap atau per sheet). Data disimpan di browser (localStorage), backup lewat tombol Unduh backup.
 
 Catatan: belum terhubung Supabase (tahap berikutnya kalau perlu sinkron antar perangkat).
+
+
+## Halaman dokumen
+Susun DAP memakai model halaman (tiap halaman punya isi, kolom, orientasi, kolom per baris). Tombol "Muat data contoh" mengisi data dummy untuk preview.
+
+## POM
+Upload sheet "POM <BULAN>" (target/actual per salesman per grup) dan "POM PER OUTLET" (angka 1 = toko sudah POM per grup) bersama file harian. Toko belum POM bisa dijadikan prioritas DAP: urutan "Belum POM terbanyak", filter "Belum POM", halaman "Progres POM" dan "Toko belum POM".
+
+## Logo
+Logo Rincha Monitoring Environment tampil di header tiap halaman cetak (js/app.js, konstanta LOGO).
