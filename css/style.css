@@ -104,6 +104,7 @@ tr.off td{opacity:.38}
 
 
 
+
 /* ---- halaman dokumen ---- */
 .sheet{background:#fff;border:2.5px solid var(--ink);border-radius:14px;box-shadow:0 5px 0 var(--ink);padding:16px 18px;margin:0 auto 22px;position:relative;overflow:hidden}
 .sheet.land{max-width:1180px;aspect-ratio:auto;min-height:0}
@@ -160,3 +161,12 @@ details.cfg summary{cursor:pointer;font-weight:800;font-size:13px;margin-bottom:
 @media print{.tag{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pomt th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 
 .pomt{font-size:12px}.pomt td,.pomt th{padding:6px 7px}.pomt .tag{padding:1px 6px;font-size:11px}
+
+/* ---- font ---- */
+body,button,input,select,textarea{font-family:var(--fw,'Montserrat'),system-ui,sans-serif}
+.sheet,.sheet *{font-family:var(--fd,'Montserrat'),system-ui,sans-serif}
+.sheet .rbrand,.sheet .rbrand *{font-family:'Poppins','Montserrat',system-ui,sans-serif}
+.sheet .tw td,.sheet .tw th{font-size:calc(14px*var(--ds,1))}
+.sheet .sheet-h b,.sheet>div>b{font-size:calc(15px*var(--ds,1))}
+.sheet .sub{font-size:calc(12.5px*var(--ds,1))}
+.sheet .pomt td,.sheet .pomt th{font-size:calc(12px*var(--ds,1))}
