@@ -177,3 +177,7 @@ body,button,input,select,textarea{font-family:var(--fw,'Montserrat'),system-ui,s
 .sheet .pomt td,.sheet .pomt th{font-size:calc(12px*var(--ds,1))}
 .sheet .tw th{white-space:normal;line-height:1.15}
 @media print{.sheet .tw td{padding-top:5px!important;padding-bottom:5px!important}.sheet .tw th{padding-top:6px!important;padding-bottom:6px!important}}
+
+/* pekan ganjil/genap */
+td.pkc{cursor:pointer;font-weight:700;white-space:nowrap}td.pkc:hover{background:#fff3c4}td.pkc.ov{background:#ffe9a8;box-shadow:inset 0 -3px 0 var(--or)}
+.tag.now{background:var(--ye)}

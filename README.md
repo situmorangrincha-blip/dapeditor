@@ -28,3 +28,9 @@ Upload sheet "POM <BULAN>" (target/actual per salesman per grup) dan "POM PER OU
 
 ## Logo
 Logo Rincha Monitoring Environment tampil di header tiap halaman cetak (js/app.js, konstanta LOGO).
+
+## Pekan ganjil / genap
+Kartu "Pekan ganjil / genap" di Susun DAP:
+- Pekan toko dibaca dari kolom hari JKS ("Minggu 1&3", "Minggu 2&4", juga "ganjil" / "genap"); tanpa keterangan = mingguan.
+- Bisa diubah per toko dengan klik sel kolom Pekan di tabel (Mingguan → Ganjil 1&3 → Genap 2&4), atau massal per salesman / hari / pekan lama (tombol Jadikan Mingguan / Ganjil / Genap, Tukar ganjil ↔ genap, Kembalikan ke data file). Perubahan disimpan di browser (`S.pkOv`) dan tidak hilang saat upload ulang.
+- Hitung minggu ke-: kalender (pekan yang memuat tanggal 1 = W1, awal pekan Minggu atau Senin) atau tiap 7 hari dari tanggal 1; minggu ke-5 bisa tidak ada kunjungan, ikut ganjil, atau ikut genap. Setelan ini juga menggeser W1–W5 di Target & BE.
