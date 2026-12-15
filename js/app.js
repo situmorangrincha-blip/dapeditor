@@ -78,8 +78,17 @@ function parseWorkbook(wb,dateStr){
   if(shP){
     var pr=XLSX.utils.sheet_to_json(shP,{header:1,raw:true,defval:null});
     var ph=findRow(pr,function(r){return norm(r[3])==='nama salesman'});
-    if(ph>=0){var H=pr[ph],dc={},wc={},tot=-1;
-      H.forEach(function(h,c){if(typeof h==='number'&&h>=1&&h<=31)dc[h]=c;var hs=norm(h);var m=hs.match(/^be week(\d)$/);if(m)wc[+m[1]]=c;if(hs==='total be')tot=c});
+    if(ph>=0){var H=pr[ph],dc={},wc={},tot=-1,lab=ph>0?pr[ph-1]:[],bad=[],py=+per.slice(0,4),pm=+per.slice(5,7);
+      H.forEach(function(h,c){if(typeof h==='number'&&h>=1&&h<=31){var L=norm(lab[c]),ok=h<=dim(per);
+          if(ok&&L&&DOW.some(function(z){return norm(z)===L}))ok=norm(DOW[new Date(py,pm-1,h).getDay()])===L;
+          if(ok)dc[h]=c;else bad.push(h)}
+        var hs=norm(h);var m=hs.match(/^be week(\d)$/);if(m)wc[+m[1]]=c;if(hs==='total be')tot=c});
+      var ml=lab.map(function(x){return norm(x)}).filter(function(x){return MONTHN.some(function(z){return norm(z)===x})})[0];
+      if(ml&&ml!==norm(MONTHN[pm-1]))out.warn.push('PLAN BE berlabel bulan '+ml+' tapi tanggal data '+per+' (cek tanggal data di menu Upload)');
+      if(bad.length){out.warn.push('PLAN BE: kolom tanggal '+bad.join(', ')+' tidak cocok dengan nama hari di baris atasnya untuk '+MONTHN[pm-1]+' '+py+' (biasanya sisa template bulan lalu yang belum ditimpa). Kolom itu diabaikan, dan BE WEEK1-5 ikut diabaikan karena mungkin masih angka lama; BE minggu dihitung dari BE harian yang valid.');wc={}}
+      var dk=Object.keys(dc).map(Number).sort(function(a,b){return a-b});
+      if(!dk.length)out.warn.push('PLAN BE: tidak ada kolom tanggal valid (header angka 1-31 dengan nama hari yang cocok)');
+      else if(dk.length<dim(per)-5){var rg=[],s0=dk[0],p0=dk[0];dk.slice(1).concat([999]).forEach(function(x){if(x!==p0+1){rg.push(s0===p0?s0:s0+'-'+p0);s0=x}p0=x});out.warn.push('PLAN BE baru berisi BE harian untuk tanggal '+rg.join(', ')+' ('+dk.length+' dari '+dim(per)+' hari); tanggal lain dianggap BE 0. Tempel plan satu bulan penuh ke A3 dan kosongkan kolom sisa di kanannya.')}
       plan={rows:{},type:{},bti:{},period:per};
       for(var j=ph+1;j<pr.length;j++){var q=pr[j];if(!q||!q[3])continue;var nm=String(q[3]).trim();if(/^total/i.test(nm)||/^total/i.test(String(q[0]||''))||/^contoh/i.test(nm))continue;
         var daily={};Object.keys(dc).forEach(function(d){daily[d]=num(q[dc[d]])});
@@ -93,7 +102,7 @@ function parseWorkbook(wb,dateStr){
   var nt=stores.filter(function(x){return !x.tgt}).length;if(nt)out.warn.push(nt+' toko targetnya 0 (ikut dihitung sebagai bobot 0)');
   var nh=stores.filter(function(x){return !x.hari}).length;if(nh)out.warn.push(nh+' toko hari kunjungannya tidak terbaca, tidak muncul di DAP harian');
   SKUMAP=S.skuMap||null;var L={},okS=[];
-  [['OMSET PER SKU','o'],['QTY PER SKU','q']].forEach(function(z){var ws=wb.Sheets[z[0]];if(!ws){out.warn.push(wb.SheetNames.indexOf(z[0])>-1?'Sheet '+z[0]+' ada tapi tidak bisa dibaca browser (biasanya file Excel membengkak: 1 juta baris kosong ber-format). Di Excel hapus baris kosong di bawah data lalu simpan, ukuran file turun drastis. Qty L3M sementara kosong':'Sheet '+z[0]+' tidak ada ('+(z[1]==='o'?'omset':'qty')+' L3M/kategori kosong)');return}try{if(aggSku(ws,z[1],L))okS.push(z[0]);else out.warn.push('Header "szName" di '+z[0]+' tidak ketemu')}catch(e){out.warn.push(z[0]+': '+e.message)}});
+  [['OMSET PER SKU','o'],['QTY PER SKU','q']].forEach(function(z){var ws=wb.Sheets[z[0]];if(!ws){out.warn.push(wb.SheetNames.indexOf(z[0])>-1?'Sheet '+z[0]+(wb._skip&&wb._skip.indexOf(z[0])>-1?' dilewati otomatis karena terlalu besar (file Excel membengkak: ratusan ribu baris kosong ber-format). Di Excel hapus baris kosong di bawah data lalu simpan, ukuran file turun drastis.':' ada tapi tidak bisa dibaca browser (biasanya file Excel membengkak: 1 juta baris kosong ber-format). Di Excel hapus baris kosong di bawah data lalu simpan, ukuran file turun drastis.')+' Qty L3M sementara kosong':'Sheet '+z[0]+' tidak ada ('+(z[1]==='o'?'omset':'qty')+' L3M/kategori kosong)');return}try{if(aggSku(ws,z[1],L))okS.push(z[0]);else out.warn.push('Header "szName" di '+z[0]+' tidak ketemu')}catch(e){out.warn.push(z[0]+': '+e.message)}});
   Object.keys(L).forEach(function(id){var e=L[id];[e.o,e.q].forEach(function(a){for(var i=0;i<3;i++)a[i]=Math.round(a[i]*10)/10});[e.c,e.p,e.k,e.b].forEach(function(m){Object.keys(m).forEach(function(k){var a=m[k];m[k]=[Math.round(a[0]),Math.round(a[1]*10)/10,Math.round(a[2]),Math.round(a[3]),Math.round(a[4]*10)/10,Math.round(a[5]*10)/10]})})});
   var G=parseGreen(wb,out.warn);
   out.gs=G;out.gsn=Object.keys(G).length;
@@ -650,10 +659,29 @@ function upload(){
   '<div class="g g2"><div class="card"><h2>Data tersimpan</h2><div class="sub" style="margin:8px 0">'+(S.stores.length?S.stores.length+' toko · '+salesList().length+' salesman · periode '+S.period+' · file '+esc(S.file||'-'):'Belum ada')+'</div><div class="sub">Riwayat upload: '+(ds.length?ds.join(', '):'-')+'</div><div class="row" style="margin-top:12px"><button class="btn w" id="exp">Unduh backup</button><label class="btn w" style="cursor:pointer">Pulihkan backup<input type="file" accept=".json" id="imp" style="display:none"></label><button class="btn or" id="rst">Hapus semua</button></div></div>'+
   '<div class="card c-pk"><h2>Cara kerja SO</h2><div class="sub" style="margin-top:8px;color:var(--ink)">Tiap upload harian disimpan sebagai snapshot. SO per toko = Actual hari itu dikurangi Actual upload sebelumnya, lalu dibandingkan dengan target DAP toko tersebut. Upload sehari sekali, tanggal data diisi sesuai Actual di file.</div></div></div></div>';
 }
+/* File Excel membengkak (mis. sheet QTY PER SKU 600+ MB XML): sheet sebesar itu dilewati otomatis supaya file tetap terbaca */
+function zipIndex(buf){var dv=new DataView(buf),n=buf.byteLength,i=n-22,ent={};
+  for(;i>=Math.max(0,n-70000);i--){if(dv.getUint32(i,true)===0x06054b50)break}
+  if(i<0||dv.getUint32(i,true)!==0x06054b50)return null;
+  var cnt=dv.getUint16(i+10,true),off=dv.getUint32(i+16,true);
+  for(var k=0;k<cnt;k++){if(dv.getUint32(off,true)!==0x02014b50)break;
+    var m=dv.getUint16(off+10,true),cs=dv.getUint32(off+20,true),us=dv.getUint32(off+24,true),nl=dv.getUint16(off+28,true),el=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true),lo=dv.getUint32(off+42,true);
+    ent[new TextDecoder().decode(new Uint8Array(buf,off+46,nl))]={us:us,cs:cs,lo:lo,m:m};off+=46+nl+el+cl}
+  return ent}
+function zipText(buf,e){var dv=new DataView(buf),nl=dv.getUint16(e.lo+26,true),el=dv.getUint16(e.lo+28,true),data=new Uint8Array(buf,e.lo+30+nl+el,e.cs);
+  if(e.m===0)return Promise.resolve(new TextDecoder().decode(data));
+  var ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter();w.write(data);w.close();return new Response(ds.readable).text()}
+function unXml(s){return s.replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')}
+function bigSheets(buf){return Promise.resolve().then(function(){var z=zipIndex(buf);if(!z)return[];
+  var big=Object.keys(z).filter(function(k){return/^xl\/worksheets\/[^\/]+\.xml$/.test(k)&&z[k].us>150e6});if(!big.length)return[];
+  return Promise.all([zipText(buf,z['xl/workbook.xml']),zipText(buf,z['xl/_rels/workbook.xml.rels'])]).then(function(r){var rid={},names=[];
+    r[1].replace(/<Relationship\b[^>]*>/g,function(tg){var id=(tg.match(/\bId="([^"]+)"/)||[])[1],to=(tg.match(/\bTarget="([^"]+)"/)||[])[1];if(id&&to)rid[id]=to.replace(/^\/?(xl\/)?/,'')});
+    r[0].replace(/<sheet\b[^>]*>/g,function(tg){var nm=(tg.match(/\bname="([^"]*)"/)||[])[1],id=(tg.match(/\br:id="([^"]+)"/)||[])[1];if(nm&&rid[id]&&big.indexOf('xl/'+rid[id])>-1)names.push(unXml(nm))});return names})}).catch(function(){return[]})}
 function doFile(f){
   var st=$('#upst');if(st)st.textContent='Membaca '+f.name+'...';
-  var fr=new FileReader();fr.onload=function(){setTimeout(function(){try{
-    var wb=XLSX.read(fr.result,{type:'array',cellDates:false,dense:false});var d=($('#ud')||{}).value||ui.upDate;ui.upDate=d;
+  var fr=new FileReader();fr.onload=function(){bigSheets(fr.result).then(function(skip){if(skip.length&&st)st.textContent='Sheet '+skip.join(', ')+' terlalu besar, dilewati. Membaca sheet lain...';setTimeout(function(){try{
+    var opt={type:'array',cellDates:false,dense:false};if(skip.length){var allN=XLSX.read(fr.result,{type:'array',bookSheets:true}).SheetNames;opt.sheets=allN.filter(function(n){return skip.indexOf(n)<0})}
+    var wb=XLSX.read(fr.result,opt);wb._skip=skip;var d=($('#ud')||{}).value||ui.upDate;ui.upDate=d;
     var mp=parseSkuMap(wb);if(mp){S.skuMap=mp;SKUMAP=mp;cacheCats=null;save()}
     if(mp&&!wb.Sheets['TGT N ACT PER TOKO']){ui.msg='Database SKU tersimpan: '+Object.keys(mp).length+' SKU. Mapping dipakai saat upload data harian berikutnya (upload ulang file harian terakhir agar kategori/brand ikut terbarui).';renderMain();return}
     if(!wb.Sheets['TGT N ACT PER TOKO']&&gsSheet(wb)){var w0=[],G0=parseGreen(wb,w0),n0=Object.keys(G0).length;if(n0){S.gs=Object.assign({},S.gs||{},G0);save();ui.msg='GreenStore tersimpan: '+gsDiag(G0)+'.'+(w0.length?' '+w0.join(' · '):'');renderMain();return}}
@@ -661,7 +689,7 @@ function doFile(f){
     ui.date=(d.slice(0,7)===today.slice(0,7)?today:d);
     ui.msg=o.stores.length+' toko terbaca.'+(o.gsn?' GreenStore '+gsDiag(o.gs)+'.':'')+(o.pom?' POM '+o.pom.n+' toko.':'')+(S.skuMap?' Mapping SKU '+Object.keys(S.skuMap).length+'.':'')+(o.plan?' PLAN BE '+Object.keys(o.plan.rows).length+' salesman.':'')+(o.warn.length?' Catatan: '+o.warn.join(' · '):'');
     renderTop();renderMain();
-  }catch(e){ui.msg='Gagal: '+e.message;renderMain()}},30)};
+  }catch(e){ui.msg='Gagal: '+e.message;renderMain()}},30)})};
   fr.readAsArrayBuffer(f);
 }
 
